@@ -22,7 +22,7 @@ function varargout = tform_maker_gui(varargin)
 
 % Edit the above text to modify the response to help tform_maker_gui
 
-% Last Modified by GUIDE v2.5 17-Oct-2019 16:16:15
+% Last Modified by GUIDE v2.5 12-Sep-2019 16:27:57
 
 % Begin initialization code - DO NOT EDIT
 gui_Singleton = 1;
@@ -81,7 +81,7 @@ if sum(c_log) == 1
         FRE_err_plot = handles_pass.FRE_err_plot;
         scatter(FRE_err_plot.ydata,FRE_err_plot.xdata,[],FRE_err_plot.errs,'filled');
         set(gca,'ytick', [],'xtick', [])
-        axis equal off
+        axis equal
         axis([0 256 0 512]);
         caxis(FRE_err_plot.v);
         
@@ -91,7 +91,7 @@ if sum(c_log) == 1
         
         scatter(scat_plot.fit2_2,scat_plot.fit2_1,[],scat_plot.TRE_err,'filled');
         set(gca,'ytick', [],'xtick', [])
-        axis equal off
+        axis equal
         axis([0 256 0 512]);
         caxis(TRE_err_plot.v);
 
@@ -99,8 +99,7 @@ if sum(c_log) == 1
         Color_err_plot = handles_pass.Color_err_plot;
         img = imagesc(Color_err_plot.Y');
         set(gca,'ytick', Color_err_plot.color_vec2)
-        set(img,'XData',Color_err_plot.color_vec2)
-        axis off
+        set(img,'XData',Color_err_plot.color_vec2)   
 
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %CASE transform.mat does not exist
@@ -112,7 +111,6 @@ elseif sum(c_log) == 0
     cullparams.I_max = 25000;
     cullparams.width_max = 1.8;
     cullparams.width_min = 1.0;
-    cullparams.LL_min = -100;
         
     c = struct2cell(cullparams);
     set(handles.Cull_specs_table,'UserData',c)
@@ -224,6 +222,7 @@ end
 
 showtform(T_2_1);
 
+
 handles.T_2_1 = T_2_1;
 handles.T_1_2 = T_1_2;
 handles.used_ch2_pts = used_ch2_pts;
@@ -261,12 +260,8 @@ Cc = ch1_widths < cullparams.width_max;
 Dc = ch2_widths < cullparams.width_max;
 passed_cull_width_max = Cc & Dc;
 
-passed_LL_1 = [data1.LL] > cullparams.LL_min;
-passed_LL_2 = [data2.LL] > cullparams.LL_min;
-passed_LL = passed_LL_1 & passed_LL_2;
-
 passed_all_cull = passed_cull_tI_min & passed_cull_error & passed_cull_tI_max & ...
-    passed_cull_width_min & passed_cull_width_max & passed_LL;
+    passed_cull_width_min & passed_cull_width_max;
 
 percent_remaining = sum(passed_all_cull)/numel(data1);
 pct_remaining_str = [num2str(sum(passed_all_cull)) ' of ' num2str(numel(data1)) ' = ' num2str(percent_remaining*100) '%'];
@@ -330,8 +325,6 @@ switch table_index
         cullparams.width_max = double(eventdata.NewData);
     case 5
         cullparams.width_min = double(eventdata.NewData);
-    case 6
-        cullparams.LL_min = double(eventdata.NewData);
 end
 
 handles.cullparams = cullparams;
@@ -419,16 +412,13 @@ if ~isempty(handles.data)
         Icoverage = histcounts2([data1.x], [data1.y], 0:1:dims(2), 0:1:dims(4))';
         imagesc(filter2(fspecial('gaussian', 8, 3), Icoverage));
         caxis([0,.2]); colorbar; axis equal off;
-
-    % Make sure culldata is there
-    if isfield(handles, 'culldata') && isfield(handles.culldata, 'data1')
-        subplot(2,3,6)
-            cdata = handles.culldata.data1;
-            Icoverage = histcounts2([cdata.x], [cdata.y], 0:1:dims(2), 0:1:dims(4))';
-            imagesc(filter2(fspecial('gaussian', 8, 3), Icoverage));
-            caxis([0,.2]); colorbar; axis equal off;
-    end
-
+        
+    subplot(2,3,6)
+        cdata = handles.culldata.data1;
+        Icoverage = histcounts2([cdata.x], [cdata.y], 0:1:dims(2), 0:1:dims(4))';
+        imagesc(filter2(fspecial('gaussian', 8, 3), Icoverage));
+        caxis([0,.2]); colorbar; axis equal off;
+           
     handles.parameter_window = h1;
     guidata(hObject, handles);
          
@@ -617,12 +607,10 @@ cullparams.I_min = 100;
 cullparams.I_max = 25000;
 cullparams.width_max = 1.8;
 cullparams.width_min = 1.0;
-cullparams.LL_min = -100;
 handles.default_cull_params = cullparams;
-handles.cullparams = cullparams;
-guidata(hObject, handles);
         
 c = struct2cell(cullparams);
 set(hObject,'ColumnName','Cutoff Value','Data',c);
+guidata(hObject, handles);
 
 function npt_lwm_edit_Callback(hObject, eventdata, handles)

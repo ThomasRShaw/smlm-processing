@@ -65,11 +65,7 @@ for imov = 1:nmov
     % timestamp.cropdims = timestamp.cropdims([3 4 1 2]);
 
     % calibrate movie
-    if strcmp(camera.type, 'scmos')
-        [Istack, vars] = calibrate_scmos(Istack, camera, timestamp);
-    else
-        Istack = calibrate(Istack, camera, timestamp);
-    end
+    Istack = calibrate(Istack, camera, timestamp);
 
     % crop movie frames to the part for each channel
     Iall = cell(1,nchan);
@@ -97,13 +93,7 @@ for imov = 1:nmov
             t = max(chandims(3), cropdims(1)) - dy;
             b = min(chandims(4), cropdims(2)) - dy;
         end
-
-        % take care of paired frames
-        if isfield(specs, 'paired_frames') && specs.paired_frames
-            Iall{ichan} = Istack(t:b, l:r, 1:(end-1)) + Istack(t:b, l:r, 2:end);
-        else
-            Iall{ichan} = Istack(t:b,l:r,:);
-        end
+        Iall{ichan} = Istack(t:b,l:r,:);
     end
     clear Istack; % Istack doesn't need to be in memory anymore
 
@@ -131,11 +121,7 @@ for imov = 1:nmov
                 error(['no such bg_type: ', specs.bg_type]);
         end
         dL = specs.r_centroid;
-        if strcmp(specs.fit_method, 'scmos')
-            [psfstack,ninframe,otherstacks] = makepsfstack(Iall{ichan}, coords, dL, Ibg, vars);
-        else
-            [psfstack,ninframe,otherstacks] = makepsfstack(Iall{ichan}, coords, dL, Ibg);
-        end
+        [psfstack,bgstack,ninframe] = makepsfstack(Iall{ichan}, Ibg, coords, dL);
 
         % optionally dispatch fitting
         %fprintf('\tStarting fitting for channel %d\n', ichan);
@@ -143,7 +129,7 @@ for imov = 1:nmov
         movinds = [repmat(imov,nframes,1), (1:nframes)', ninframe'];
         c = vertcat(coords{:});
         c = c + repmat([dx, dy], size(c,1), 1); % Add shift due to camera crop
-        fq{ichan}.add(psfstack,otherstacks, c, movinds);
+        fq{ichan}.add(psfstack,bgstack, c, movinds);
         fq{ichan}.collect();
     end
 end

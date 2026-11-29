@@ -1,7 +1,7 @@
 classdef FitQueue < handle
 properties
   specs, fitfun
-  psfs, others
+  psfs, bgs
   nqueued
   chunks % which fits go with which movie/frame
   jobs, njobs % parfevalFuture instances
@@ -12,8 +12,6 @@ methods
   function fq = FitQueue(specs)
     fq.specs = specs;
     %TODO: able to add options via varargin
-    fprintf('fit_method is %s\n', specs.fit_method);
-    nothers = 1;
     switch specs.fit_method
         case 'gaussianPSF'
             fq.fitfun = @(psf,bg) fitpsf_gpumle(psf,bg,specs.fittype,specs);
@@ -21,25 +19,19 @@ methods
             cal=load(specs.spline_calibration_fname);
             coeff=cal.cspline.coeff;
             fq.fitfun = @(psf,bg) fitpsf_gpuspline(psf, bg, fittype, specs, coeff);
-        case 'scmos'
-            fq.fitfun = @(psf,bg,vars) fitpsf_gpuscmos(psf, bg, specs, vars);
-            nothers = 2;
     end            
     fq.jobs = cell(1,5);
     fq.chunks = fq.newchunk();
     fq.njobs = 0;
     npx = 2*specs.r_centroid + 1;
     fq.psfs = zeros(npx, npx, specs.nmax, 'single');
-    fq.others = cell(1,nothers);
-    for i = 1:nothers
-        fq.others{i} = zeros(npx, npx, specs.nmax, 'single');
-    end
+    fq.bgs = zeros(npx, npx, specs.nmax, 'single');
     fq.nqueued = 0;
 
   end
 
   % add psfs to the queue, and dispatch parallel jobs if appropriate
-  function add(fq,psfstack,others,coords,movinds)
+  function add(fq,psfstack,bgstack,coords,movinds)
     nmax = fq.specs.nmax; nmin = nmax * .5;
 
     % check for valid movinds. 3rd column is number of fits. Should sum to
@@ -59,9 +51,7 @@ methods
                 % dispatch nmax psfs
                 ndif = nmax - nqueued;
                 fq.psfs(:,:,nqueued + (1:ndif)) = single(psfstack(:,:,1:ndif));
-                for k = 1:numel(fq.others)
-                    fq.others{k}(:,:,nqueued + (1:ndif)) = single(others{k}(:,:,1:ndif));
-                end
+                fq.bgs(:,:,nqueued + (1:ndif)) = single(bgstack(:,:,1:ndif));
                 fq.chunks(ichunk).coords(nqueued + (1:ndif),:) = coords(1:ndif,:);
                 fq.chunks(ichunk).movinds = vertcat(fq.chunks(ichunk).movinds, movinds(j,:));
                 fq.chunks(ichunk).movinds(end,3) = ndif;
@@ -70,9 +60,7 @@ methods
 
                 % forget queued psfs
                 psfstack = psfstack(:,:,(ndif+1):end);
-                for k = 1:numel(fq.others)
-                    others{k} = others{k}(:,:,(ndif+1):end);
-                end
+                bgstack = bgstack(:,:,(ndif+1):end);
                 coords = coords((ndif + 1):end,:);
                 nnew = nnew - ndif; %size(psfstack,3);
 
@@ -80,9 +68,7 @@ methods
                 fq.dispatch();
             else
                 fq.psfs(:,:,nqueued + (1:nnew)) = single(psfstack(:,:,1:nnew));
-                for k = 1:numel(fq.others)
-                    fq.others{k}(:,:,nqueued + (1:nnew)) = single(others{k}(:,:,1:nnew));
-                end
+                fq.bgs(:,:,nqueued + (1:nnew)) = single(bgstack(:,:,1:nnew));
                 fq.chunks(ichunk).coords(nqueued + (1:nnew),:) = coords(1:nnew,:);
                 fq.chunks(ichunk).movinds = vertcat(fq.chunks(ichunk).movinds, movinds(j,:));
                 nqueued = nqueued + nnew;
@@ -90,9 +76,7 @@ methods
 
                 % forget queued psfs
                 psfstack = psfstack(:,:,(nnew+1):end);
-                for k = 1:numel(fq.others)
-                    others{k} = others{k}(:,:,(nnew+1):end);
-                end
+                bgstack = bgstack(:,:,(nnew+1):end);
                 coords = coords((nnew + 1):end,:);
 
                 if (nqueued == nmax) % Just in case we got to exactly nmax
@@ -129,8 +113,7 @@ methods
     end
 
     inds = 1:fq.nqueued;
-    others = cellfun(@(stk) stk(:,:,inds), fq.others, 'UniformOutput', false);
-    fq.jobs{njobs + 1} = parfeval(fq.fitfun, 1, fq.psfs(:,:,inds), others{:});
+    fq.jobs{njobs + 1} = parfeval(fq.fitfun, 1, fq.psfs(:,:,inds), fq.bgs(:,:,inds));
     fq.chunks(njobs + 1).n = fq.nqueued;
     fq.njobs = njobs + 1;
 

@@ -1,3 +1,10 @@
 *.log
 *.aux
 *.pdf
+
+# macOS / Windows system files
+.DS_Store
+Thumbs.db
+# MATLAB autosave
+*.asv
+*~

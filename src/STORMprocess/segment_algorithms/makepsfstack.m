@@ -1,5 +1,5 @@
-function [psfstack,Ninframe,others] = makepsfstack(Iall, coords, dL, varargin)
-    nframes = size(Iall,3);    
+function [psfstack,bgstack,Ninframe] = makepsfstack(Iall, Ibg, coords, dL)
+    nframes = size(Iall,3);
     dL = round(dL); % dL is used for indexing, so should be integer
     
     % compute frame offsets.
@@ -15,15 +15,10 @@ function [psfstack,Ninframe,others] = makepsfstack(Iall, coords, dL, varargin)
     end
 
     n = next; % total number of psfs in stack
-    nextras = numel(varargin);
 
     roiwidth = 2*dL + 1;
     psfstack = zeros(roiwidth,roiwidth,n);
-    others = cell(1,nextras);
-    for k = 1:nextras
-        others{k} = zeros(roiwidth,roiwidth,n);
-    end
-
+    bgstack = zeros(roiwidth,roiwidth,n);
     for i = 1:nframes
         c = coords{i};
         I = Iall(:,:,i);
@@ -34,10 +29,9 @@ function [psfstack,Ninframe,others] = makepsfstack(Iall, coords, dL, varargin)
                 l = c(j,1) - dL; r = c(j,1) + dL;
                 t = c(j,2) - dL; b = c(j,2) + dL;
                 roi = I(t:b,l:r);
-                for k = 1:nextras
-                    others{k}(:,:,next) = varargin{k}(t:b,l:r);
-                end
+                Broi = Ibg(t:b,l:r);
                 psfstack(:,:,next) = roi;
+                bgstack(:,:,next) = Broi;
             end
         end
     end

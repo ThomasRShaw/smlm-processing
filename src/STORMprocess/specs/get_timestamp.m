@@ -26,12 +26,3 @@ if ts.version < 1
     ts.rot90 = 1;
     ts.version = 1;
 end
-
-if ts.version < 2
-    ts.type = 'emccd';
-    ts.version = 2;
-end
-
-if ts.type == 'scmos'
-    ts = fix_scmos_timestamp(ts);
-end

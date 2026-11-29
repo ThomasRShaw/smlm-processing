@@ -19,9 +19,10 @@ for j=1:size(imagedata_name,2)
     id(j) = load(char(imagedata_name{:,j}));
 end
 nchan = size(imagedata_name,2);
-
+nmov = size(id(1).processed_image_data,2);
 
 %% initialize record file
+
 record_fname = 'record.mat';
 record.fits_fname = 'fits.mat';
 record.culled_fname = '';
@@ -31,9 +32,23 @@ record.grouped_fname = '';
 record.transformed_fname = '';
 record.dv_transform_fname = '';
 record.tform_to_channel = [];
-temp.specs = load('/lipid/group/data/Jenny/default_STORMspecs.mat');
-record.cullspecs = temp.specs.cullspecs;
-record.driftspecs = temp.specs.driftspecs;
+
+if exist('record.mat')
+    single_record = load('record.mat')
+    record.cullspecs = single_record.cullspecs;
+    record.driftspecs = single_record.driftspecs;
+    record.dv_transform_fname = single_record.dv_transform_fname;
+else
+    % temp.specs = load('/lipid/group/data/students no longer in the lab/Jenny/default_STORMspecs.mat');
+    % record.cullspecs = temp.specs.cullspecs;
+    % if nchan==2
+    %     record.cullspecs{2} = record.cullspecs{1};
+    % end
+    % record.driftspecs = temp.specs.driftspecs;
+    % record.driftspecs.npoints_for_alignment = nmov;
+end
+
+
 
 
 SPspecs = [];
@@ -69,20 +84,19 @@ for ichan = 1:nchan
     record.sample_timestamp = load(ts_fname);
     
     if nchan == 2
-        rect = record.sample_timestamp.cropdims;
         if ichan == 1
-            SPspecs(ichan).channel_dims = [1 256 rect(1) rect(2)];
+            SPspecs(ichan).channel_dims = [1,256,1,512];
         elseif ichan == 2
-            SPspecs(ichan).channel_dims = [257 512 rect(1) rect(2)];
+            SPspecs(ichan).channel_dims = [257,512,1,512];
         end
     else
-        SPspecs(ichan).channel_dims = record.sample_timestamp.cropdims;
+        SPspecs(ichan).channel_dims = [1,512,1,512];
     end
     
     if rotate
         tmp_dims = SPspecs(ichan).channel_dims;
-        SPspecs(ichan).channel_dims = [tmp_dims(3) tmp_dims(4) tmp_dims(1) tmp_dims(2)];
-        fits.data{ichan} = old_to_new_flipxy(id(ichan).processed_image_data);
+%         SPspecs(ichan).channel_dims = [tmp_dims(3) tmp_dims(4) tmp_dims(1) tmp_dims(2)];
+        fits.data{ichan} = old_to_new_flipxy(id(ichan).processed_image_data);        
     else
         fits.data{ichan} = old_to_new(id(ichan).processed_image_data);
     end
@@ -92,7 +106,7 @@ end
 
 %% save variables in new folder
 
-ts_list = dir('movie*_timestamp.mat');
+ts_list = dir('mov*_timestamp.mat');
 [~,index] = sortrows({ts_list.date}.');
 ts_list = ts_list(index);
 

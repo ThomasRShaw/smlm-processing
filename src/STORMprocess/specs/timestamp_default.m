@@ -11,6 +11,6 @@ h = size(I,1);
 
 ts.cropdims = [1 h 1 w];
 
-% ts.rot90 = 1; % this is for old dv data
-ts.rot90 = 0; % this is more appropriate for random data
+%ts.rot90 = 1;  %need this for old DV data
+ts.rot90 = 0;  %need this for most random data
 ts.version = 1;

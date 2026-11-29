@@ -1,7 +1,7 @@
 function [ data ] = fitpsf_gpumle(psfstack, bgstack, fittype, specs)
     psf = specs.PSFwidth;
-    dL = round(specs.r_centroid);
-    iters = specs.mle_iters;
+    dL = specs.r_centroid;
+    iters = 10;
     
     n = size(psfstack,3);
     if ~(size(psfstack) == size(bgstack)),
@@ -37,6 +37,7 @@ function [ data ] = fitpsf_gpumle(psfstack, bgstack, fittype, specs)
             error(['no such bg_method: ', specs.bg_method]);
     end
 
+    
     fprintf('GPUgaussMLEv2 completed %d fits in %f s\n', n, t);
 
     % Extract data ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~

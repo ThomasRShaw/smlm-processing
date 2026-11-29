@@ -1,0 +1,3 @@
+echo "mexcuda -g GPUgaussMLEv2.cu mexFunction.cu wrapper.cu; exit" | matlab
+
+cp GPUgaussMLEv2.mexa64 ../gaussmlev2_cuda.mexa64

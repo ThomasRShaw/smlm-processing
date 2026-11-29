@@ -22,7 +22,7 @@ specs.thresh = 1.5;
 
 specs.r_centroid = 8;
 specs.r_neighbor = 12;
-specs.r_mingroup = 4;
+specs.r_mingroup = 3;
 specs.r_maxgroup = 11;
 
 specs.PSFwidth = 1.2;
