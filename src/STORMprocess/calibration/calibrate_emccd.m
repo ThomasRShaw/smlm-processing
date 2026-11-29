@@ -62,6 +62,9 @@ else
                     read_noise = 35.5;
                 end
             end
+        case 'iXon 897U'
+            sensitivity = 4.88;
+            read_noise = 82.58;
         otherwise
             warning('I don''t know that camera, using default sensitivity');
             sensitivity = 11.7;

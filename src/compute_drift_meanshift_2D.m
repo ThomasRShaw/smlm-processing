@@ -9,12 +9,8 @@ end
 if isfield(specs, 'downsample_flag')
     if specs.downsample_flag
         for i = 1:numel(data)
-            n_points = min(specs.points_per_frame, numel(data(i).x));
-            if n_points < numel(data(i).x)
-                inds = randperm(numel(data(i).x), n_points);
-                data(i).x = data(i).x(inds);
-                data(i).y = data(i).y(inds);
-            end
+            [data(i).x, inds] = datasample(data(i).x, min(specs.points_per_frame, numel(data(i).x)), 'Replace', false);
+            data(i).y = data(i).y(inds);
         end
     end
 end
@@ -81,6 +77,7 @@ rho = length(x1)^2 / area;
 [~, ~, ntruepairs_broad, ~, loc_error_auto] = meanshift_2D_error(dx, dy, xshift_broadsweep(end), yshift_broadsweep(end), delta_broad, rmax, rho);
 loc_prec = loc_error_auto/sqrt(2);
 delta_narrow = loc_prec*specs.delta_narrow_ratio;
+
 mean_nframeson = (ntruepairs_broad/2)/length(x1) + 1; % relevant to the error calculation, too
 corr_time = min(20*mean_nframeson, binwidth/2);
 
@@ -92,6 +89,10 @@ else
     local_tbin_width = 0;
 end
     
+%[NR] dxsall and dysall are for storing peaks
+storage_it = 1;
+dxsall = {};
+dysall = {};
 
 %p = gcp;
 for i = 1:nTimeBin - 1
@@ -115,9 +116,13 @@ for i = 1:nTimeBin - 1
         maxTbin = nTimeBin;
     end
     
+
     for j = i+1:maxTbin
         xoffset = -xshift_temp(j-1);
         yoffset = -yshift_temp(j-1);
+
+        %xoffset = -xshift_temp(i);
+        %yoffset = -yshift_temp(i);
         
         thisdata = getnthdata(j);
         thisdata = translatepts(thisdata, xoffset, yoffset);
@@ -130,6 +135,11 @@ for i = 1:nTimeBin - 1
         
         [dx, dy, dt] = crosspairs(x1, y1, tref, x2, y2, tthis, rmax, taumin, taumax, noutmax);
         
+        %[NR] Append to dxsall, dysall
+        dxsall{storage_it} = dx;
+        dysall{storage_it} = dy;
+        storage_it = storage_it + 1;
+
         % remove all pairs with abs(dt) < corr_time
         if min(abs(dt)) <= corr_time
             tokeep = abs(dt) > corr_time;
@@ -180,12 +190,25 @@ for i = 1:nTimeBin - 1
      fprintf('Finished with time bin %i\n', i)
 end
 
+%[NR] save dxsall and dysall separately
+drift_peaks.dxs = dxsall;
+drift_peaks.dys = dysall;
+disp('Saving Drift Peak Data...')
+%save('drift_peaks.mat','-struct','drift_peaks');
+disp('Drift peaks saved!')
+
 % check if the median of the predicted error is > loc_prec/4. If so, some of the
 % alignments may be false peaks
 
 med_error = sqrt(2)*median(dxshift(dxshift > 0));
 if med_error > loc_prec/4
     warning('Errors between alignments are large: consider decreasing the number of time bins.')
+    figure
+    histogram(sqrt(2)*dxshift(dxshift > 0), 'Normalization','probability')
+    hold on
+    plot(loc_prec/4*[1 1], [0 .2], 'r-')
+    hold off
+    drawnow
 end
 
 % redundant calculation is adapted from supplementary software in "Wang et al."
@@ -329,6 +352,8 @@ drift_info.index = index;
 
 shifteddata = olddata;
 shifteddata = apply_shifts(shifteddata, drift_info);
+
+disp('Compute_drift_meanshift_2D Done!')
 end
 
 function ts = get_ts(d)

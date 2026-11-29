@@ -1,6 +1,6 @@
-function [left_data,right_data,rough_tform,left_dims,right_dims,missed_left,missed_right, diagnostics] = fidfind(files, varargin)
+function [left_data,right_data,rough_tform,left_dims,right_dims,missed_left,missed_right] = fidfind(files, varargin)
 
-show_missed = true;
+show_missed = false;
 
 left_inds = [1,256,1,512];
 right_inds = [257,512,1,512];
@@ -19,10 +19,8 @@ if nargin<1 || isempty(files)
     filelist = dir('*.tif'); % all the tiffs, never mind order
     filelist = [filelist dir('*.Tif')];
     filelist = [filelist dir('*.tiff')];
-    files = {filelist.name};
+    files = unique({filelist.name});
 end
-
-diagnostics.files = files;
 
 if (numel(files) == 0)
     error('No files, aborting');
@@ -53,7 +51,7 @@ end
         a = imshowpair(Il + offset, Ir + offset);
         II = get(a, 'CData');
         set(a, 'CData', ((II/3)*2 + 64));
-        title('Choose a magenta bead, and corresponding green bead');
+        title('Choose a magneta bead, and corresponding green bead');
         [x, y] = ginput(2);
         close(f);
         
@@ -67,9 +65,6 @@ sp_specs = default_specs_dualview(varargin{:});
 [sp_specs.movie_fnames] = deal(files);
 [sp_specs.bg_type] = deal('none');
 [sp_specs.thresh] = deal(2);
-[sp_specs.mle_iters] = deal(80);
-[sp_specs.r_centroid] = deal(4);
-[sp_specs.r_neighbor] = deal(7);
 
 [left_dims, right_dims] = deal(sp_specs(:).channel_dims);
 
@@ -83,7 +78,7 @@ right_raw = d{2};
 empty_struct = struct('fp',[],'x',[],'y',[], ...
     'wx',[],'wy',[],'amp',[],'offset',[],'theta',[],'tI',[],'error_x',[], ...
     'error_y',[],'error_wx',[],'error_wy',[],'error_amp',[],'error_offset',[],...
-    'error_theta',[],'dist',[], 'LL', []);
+    'error_theta',[],'dist',[]);
 
 left_data = empty_struct; % make_empty_structs(left_raw(1));
 right_data = left_data;
@@ -104,12 +99,15 @@ for i = 1:nimg
     lx = dl.x; ly = dl.y; %coordinates in left frame
     rx = dr.x; ry = dr.y; %coordinates in right frame
     
-    if (isempty(rx))
-        continue
-    end
-    
     % right frame coordinates, transformed to match left frame
     [rx_transf, ry_transf] = transformPointsForward(rough_tform,rx,ry);
+
+        
+    if (isempty(rx))
+        fprintf('do_fidfind: no data in channel 2 for frame %d\n', i);
+        continue
+    end
+
     
     % for each point on left, find closest point on right
     done_on_right = false(1,numel(rx));
@@ -119,10 +117,8 @@ for i = 1:nimg
     to_tfm_format = @(d,j) struct('fp',[],'x',d.x(j),'y',d.y(j),...
                 'wx',d.widthxx(j),'wy',d.widthxx(j),'amp',d.I(j),...
                 'offset',d.bg(j),'theta',0,'tI',d.I(j),'error_x',d.errorx(j),...
-                'error_y',d.errory(j),'error_wx',d.errorsigma(j),...
-                'error_wy',d.errorsigma(j),'error_amp',d.errorI(j),...
-                'error_offset',d.errorbg(j),'error_theta',0,'dist',m,...
-                'LL', d.LL(j));
+                'error_y',d.errory(j),'error_wx',d.errorsigma(j),'error_wy',d.errorsigma(j),...
+                'error_amp',d.errorI(j),'error_offset',d.errorbg(j),'error_theta',0,'dist',m);
         
     for j = 1:numel(lx)
         x1 = lx(j); y1 = ly(j);
@@ -136,7 +132,6 @@ for i = 1:nimg
         
             left_data(pcount) = to_tfm_format(dl,j);
             right_data(pcount) = to_tfm_format(dr,k);
-            diagnostics.imnum(pcount) = i;
             
             done_on_left(j) = true;
             done_on_right(k)  = true;

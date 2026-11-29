@@ -43,7 +43,7 @@ for pass = 1:passes
 end
 
 switch specs.fit_method
-    case {'gaussianPSF','scmos'}
+    case 'gaussianPSF'
 
         % Remove neighbors
         ce2 = remove_neighbors(ce, specs.r_neighbor);

@@ -41,7 +41,8 @@ void Fcrosspairs_st_binned(n1, x1, y1, t1, n2, x2, y2, t2, rmax, nrout, taumin, 
 
       /* adjust starting position jfirst */
       tfirst = t1i + taumin;
-      while((t2[jfirst] < tfirst) && (jfirst + 1 < n2))
+      while (jfirst < n2 && t2[jfirst] < tfirst)
+      /*while((t2[jfirst] < tfirst) && (jfirst + 1 < n2))*/
         ++jfirst;
 
       /* process from j=jfirst until dt > taumax */
@@ -51,6 +52,10 @@ void Fcrosspairs_st_binned(n1, x1, y1, t1, n2, x2, y2, t2, rmax, nrout, taumin, 
           break;
 
         k = (int) ((tau - taumin)/dt);
+        // Guard against out-of-bounds access
+        if (k < 0 || k >= ntout)
+            continue;
+
         counts_allr[k] += 1;
 
         dx = x2[j] - x1i;

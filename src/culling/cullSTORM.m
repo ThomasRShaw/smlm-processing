@@ -105,6 +105,8 @@ data = data(movie,:);
 data = flattendata(data);
 if isfield(data, field)
     data = data.(field);
+    %data = data(isfinite(data));
+    data = real(data);
     ql = quantile(data, l);
     qh = quantile(data, u);
 else % field does not exist

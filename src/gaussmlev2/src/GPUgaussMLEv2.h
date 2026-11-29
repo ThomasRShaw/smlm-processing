@@ -26,6 +26,6 @@ __global__ void kernel_MLEFit_sigma_no_b(float *d_data, float PSFSigma, float *d
 __global__ void kernel_MLEFit_no_b(float *d_data, float PSFSigma, float *d_bg, int sz, int iterations, 
         float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,int Nfits);
 
-__global__ void kernel_MLEFit_scmos_sigma(float *d_data, float PSFSigma, float *d_var, int sz, int iterations, 
-        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood, float *d_lastjmp, int Nfits);
+__global__ void kernel_MLEFit_sigma_extra_var(float *d_data, float PSFSigma, float *d_var, int sz, int iterations, 
+        float *d_Parameters, float *d_CRLBs, float *d_LogLikelihood,int Nfits){
 #endif

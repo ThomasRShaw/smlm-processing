@@ -22,10 +22,12 @@ for imov = 1:nmovies
         newdata(imov,iframe).x = newdata(imov,iframe).y;
         newdata(imov,iframe).y = tmp.xy;
                        
-        % switch dx & dy 
-        tmp.dxdy = newdata(imov,iframe).dx;
-        newdata(imov,iframe).dx = newdata(imov,iframe).dy;
-        newdata(imov,iframe).dy = tmp.dxdy;
+        % switch dx & dy
+        if isfield(newdata,'dx')
+            tmp.dxdy = newdata(imov,iframe).dx;
+            newdata(imov,iframe).dx = newdata(imov,iframe).dy;
+            newdata(imov,iframe).dy = tmp.dxdy;
+        end
                 
         % switch errorx & errory
         tmp.error = newdata(imov,iframe).errorx;

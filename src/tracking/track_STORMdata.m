@@ -51,6 +51,12 @@ for imov = 1:size(data,1)
                 matches(:,nmatch_active > 1) = false;
         end
         
+%         if strcmp(conflicts, 'shortest')
+%                 active_k = find(nmatch_active > 1);
+%                 for k=active_k
+                    
+                
+        
         % update active tracks that got new points
         used = zeros(size(nmatch_new));
         for j = 1:numel(newdata.x)
