@@ -41,7 +41,13 @@
 
 function [P CRLB LL t]=gaussmlev2(data,PSFSigma,iterations,fittype,Ax,Ay,Bx,By,gamma,d)
 
-functions = {'gaussmlev2_cuda', 'gaussmlev2_cuda75', 'gaussmlev2_cuda114', 'gaussmlev2_cuda50','gaussmlev2_cuda42',...
+% Tried in order until one works. gaussmlev2_cuda_ptx runs the same CUDA
+% kernels as the MEX files (identical results) but needs no CUDA runtime
+% library, so it works on Windows and Linux, including Great Lakes. The MEX
+% files are kept as fallbacks (e.g. without the Parallel Computing Toolbox).
+% Note: the MEX files reset the GPU after each call, so use one or the other
+% within a MATLAB session.
+functions = {'gaussmlev2_cuda_ptx', 'gaussmlev2_cuda', 'gaussmlev2_cuda75', 'gaussmlev2_cuda114', 'gaussmlev2_cuda50','gaussmlev2_cuda42',...
     'gaussmlev2_cuda40','gaussmlev2_c_thread','gaussmlev2_c','gaussmlev2_matlab'};
 
 if nargin<3
@@ -68,6 +74,7 @@ if ~(isa(data,'single'))
     error('Input data must be type dipimage, single, or double')
 end
 
+failures = {};
 for ii = functions
 try
 tic
@@ -89,10 +96,13 @@ t=toc;
 fprintf('Used %s for fitting\n', ii{1});
 return;
 catch ME
-    % just swallow the errors
+    % remember why this version failed, then try the next one
+    failures{end+1} = sprintf('  %s: %s', ii{1}, strtok(ME.message, newline)); %#ok<AGROW>
 end
 
 end
 
-% all versions must have failed 
-throw(ME);
+% all versions failed: report each reason (the last one alone is misleading,
+% e.g. "Unrecognized function GaussMLEv2_sigma" from the MATLAB fallback)
+error('gaussmlev2:allFailed', ['No version of gaussmlev2 could run on this computer. ' ...
+    'Reasons:\n%s'], strjoin(failures, newline));
