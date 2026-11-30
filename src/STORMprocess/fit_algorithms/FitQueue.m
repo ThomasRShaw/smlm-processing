@@ -4,13 +4,19 @@ properties
   psfs, bgs
   nqueued
   chunks % which fits go with which movie/frame
-  jobs, njobs % parfevalFuture instances
+  jobs, njobs % parfevalFuture instances (or finished results when not parallel)
   data % output data
+  parallel % true: fit on parallel pool workers (parfeval); false: fit directly
 end
 methods
   % Constructor. Take care of given specs.
   function fq = FitQueue(specs)
     fq.specs = specs;
+    % By default fit directly in this MATLAB session. The GPU fit itself is
+    % fast; sending chunks to parallel pool workers costs more than it saves,
+    % and starting a pool takes ~40 s in a fresh MATLAB (e.g. every cluster
+    % job). Set specs.use_parallel = true for the previous behaviour.
+    fq.parallel = isfield(specs, 'use_parallel') && ~isempty(specs.use_parallel) && specs.use_parallel;
     %TODO: able to add options via varargin
     switch specs.fit_method
         case 'gaussianPSF'
@@ -42,6 +48,10 @@ methods
                     ntot, sum(movinds(:,3)));
     end
 
+    % position of the next psf to queue. (Advancing an index instead of
+    % trimming psfstack/bgstack/coords after every frame avoids copying the
+    % whole remaining stack once per frame; the queued chunks are identical.)
+    next = 0;
     for j = 1:size(movinds,1) % number of (movie,frame) pairs
         nnew = movinds(j,3); % number of fits for this pair
         while (nnew > 0)
@@ -50,34 +60,30 @@ methods
             if (nnew + nqueued > nmax)
                 % dispatch nmax psfs
                 ndif = nmax - nqueued;
-                fq.psfs(:,:,nqueued + (1:ndif)) = single(psfstack(:,:,1:ndif));
-                fq.bgs(:,:,nqueued + (1:ndif)) = single(bgstack(:,:,1:ndif));
-                fq.chunks(ichunk).coords(nqueued + (1:ndif),:) = coords(1:ndif,:);
+                fq.psfs(:,:,nqueued + (1:ndif)) = single(psfstack(:,:,next + (1:ndif)));
+                fq.bgs(:,:,nqueued + (1:ndif)) = single(bgstack(:,:,next + (1:ndif)));
+                fq.chunks(ichunk).coords(nqueued + (1:ndif),:) = coords(next + (1:ndif),:);
                 fq.chunks(ichunk).movinds = vertcat(fq.chunks(ichunk).movinds, movinds(j,:));
                 fq.chunks(ichunk).movinds(end,3) = ndif;
                 movinds(j,3) = movinds(j,3) - ndif;
                 fq.nqueued = nmax;
 
-                % forget queued psfs
-                psfstack = psfstack(:,:,(ndif+1):end);
-                bgstack = bgstack(:,:,(ndif+1):end);
-                coords = coords((ndif + 1):end,:);
-                nnew = nnew - ndif; %size(psfstack,3);
+                % move past the queued psfs
+                next = next + ndif;
+                nnew = nnew - ndif;
 
                 % dispatch
                 fq.dispatch();
             else
-                fq.psfs(:,:,nqueued + (1:nnew)) = single(psfstack(:,:,1:nnew));
-                fq.bgs(:,:,nqueued + (1:nnew)) = single(bgstack(:,:,1:nnew));
-                fq.chunks(ichunk).coords(nqueued + (1:nnew),:) = coords(1:nnew,:);
+                fq.psfs(:,:,nqueued + (1:nnew)) = single(psfstack(:,:,next + (1:nnew)));
+                fq.bgs(:,:,nqueued + (1:nnew)) = single(bgstack(:,:,next + (1:nnew)));
+                fq.chunks(ichunk).coords(nqueued + (1:nnew),:) = coords(next + (1:nnew),:);
                 fq.chunks(ichunk).movinds = vertcat(fq.chunks(ichunk).movinds, movinds(j,:));
                 nqueued = nqueued + nnew;
                 fq.nqueued = nqueued;
 
-                % forget queued psfs
-                psfstack = psfstack(:,:,(nnew+1):end);
-                bgstack = bgstack(:,:,(nnew+1):end);
-                coords = coords((nnew + 1):end,:);
+                % move past the queued psfs
+                next = next + nnew;
 
                 if (nqueued == nmax) % Just in case we got to exactly nmax
                     fq.dispatch();
@@ -113,7 +119,11 @@ methods
     end
 
     inds = 1:fq.nqueued;
-    fq.jobs{njobs + 1} = parfeval(fq.fitfun, 1, fq.psfs(:,:,inds), fq.bgs(:,:,inds));
+    if fq.parallel
+        fq.jobs{njobs + 1} = parfeval(fq.fitfun, 1, fq.psfs(:,:,inds), fq.bgs(:,:,inds));
+    else % fit now; collect() places the result exactly as for a finished parallel job
+        fq.jobs{njobs + 1} = struct('result', {fq.fitfun(fq.psfs(:,:,inds), fq.bgs(:,:,inds))});
+    end
     fq.chunks(njobs + 1).n = fq.nqueued;
     fq.njobs = njobs + 1;
 
@@ -129,16 +139,21 @@ methods
 
     for j = 1:fq.njobs
         job = fq.jobs{j};
-        if (isa(job, 'parallel.FevalFuture') && strcmp(job.State, 'finished'))
-            newdata = job.fetchOutputs();
+        isfuture = isa(job, 'parallel.FevalFuture');
+        if (isfuture && strcmp(job.State, 'finished')) || (isstruct(job) && isfield(job, 'result'))
+            if isfuture
+                newdata = job.fetchOutputs();
 
-            % Check if text output contains errors
-            out_text = job.Diary;
-            if ~isempty(regexp(out_text, 'You should clear this function', 'ONCE'))
-                fprintf('Error from fitting call. Text output:\n%s\n', out_text);
-                error('Fitting');
+                % Check if text output contains errors
+                out_text = job.Diary;
+                if ~isempty(regexp(out_text, 'You should clear this function', 'ONCE'))
+                    fprintf('Error from fitting call. Text output:\n%s\n', out_text);
+                    error('Fitting');
+                end
+            else
+                newdata = job.result; % fitted directly (not parallel)
             end
-            
+
             emptydata = structfun(@(x) [], newdata, 'UniformOutput', false);
             emptydata.x = []; emptydata.y = [];
             if (numel(fq.data) == 0)
@@ -185,7 +200,9 @@ methods
             end
 
             % Clean up job
-            delete(job);
+            if isfuture
+                delete(job);
+            end
             fq.jobs{j} = [];
         end
     end

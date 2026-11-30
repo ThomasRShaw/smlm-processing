@@ -20,10 +20,19 @@ switch specs.bg_type
         error(['no such bg_type: ', specs.bg_type]);
 end
 
+% Run the frame loop on parallel pool workers only if requested
+% (specs.use_parallel): for typical movies the overhead is larger than the
+% gain, and starting a pool takes ~40 s in a fresh MATLAB session.
+if isfield(specs, 'use_parallel') && ~isempty(specs.use_parallel) && specs.use_parallel
+    maxworkers = Inf;
+else
+    maxworkers = 0; % parfor with 0 workers runs as a normal loop, without a pool
+end
+
 for pass = 1:passes
     Idisc = zeros(size(Iall));
     ce = cell(1,nframe);
-    parfor i = 1:nframe
+    parfor (i = 1:nframe, maxworkers)
         Idisc(:,:,i) = filter_frame(Iall(:,:,i) - Ibg);  %make a new one for spline 
         BW  = bwmorph( Idisc(:,:,i) > specs.thresh, 'clean');
         [y,x,val] = find(maskedRegionalMax(Idisc(:,:,i), BW));
