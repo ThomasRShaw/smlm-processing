@@ -54,7 +54,7 @@ end
 
 handles.specs = varargin{1};
 
-specs_version = 0.1;
+specs_version = 0.2;
 % Fill in missing values from default
 handles.specs = validate_res_specs(handles.specs, specs_version);
 

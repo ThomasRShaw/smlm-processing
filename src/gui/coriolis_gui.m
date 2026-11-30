@@ -656,21 +656,39 @@ handles.resolution_text.String = 'Calculating...';
 drawnow
 final = getdataset(handles, 'final');
 data = final.data;
-record = handles.record;
-if ~isfield(handles.record, 'res_specs')
-    options = resolution_default('nm');
+if ~isfield(handles.record, 'res_specs') || isempty(handles.record.res_specs)
+    handles.record.res_specs = resolution_default('nm');
 else
-    res_specs_version = 0.1;
-    if ~isfield(handles.record.res_specs, 'version')
-        handles.record.res_specs = validate_res_specs(handles.record.res_specs, res_specs_version);
-    end
-    options = handles.record.res_specs;
+    res_specs_version = 0.2;
+    handles.record.res_specs = validate_res_specs(handles.record.res_specs, res_specs_version);
 end
+
+% 2D channels use the published method, which needs a region of interest:
+% draw it the first time, then offer to reuse it
+if any(strcmp({handles.record.SPspecs.fit_method}, 'gaussianPSF'))
+    [handles.record.res_specs.spacewin, ok] = get_resolution_spacewin(...
+        handles.record.res_specs.spacewin, data);
+    if ~ok
+        handles.resolution_text.String = 'Cancelled (no region of interest).';
+        guidata(hObject, handles);
+        return
+    end
+end
+record = handles.record;
+options = handles.record.res_specs;
+
 st = 'Done: ';
 for i=1:length(data)
     switch record.SPspecs(i).fit_method
         case 'gaussianPSF'
-            [res{i} info{i}] = calc_resolution_crosspairs(data{i}, record, options);
+            try
+                [res{i}, info{i}] = calc_resolution_lsf(data{i}, record, options);
+            catch ME
+                handles.resolution_text.String = 'Resolution failed (see error).';
+                guidata(hObject, handles);
+                errordlg(ME.message, 'Resolution', 'modal');
+                rethrow(ME);
+            end
             st = [st 'chan' num2str(i) '=' num2str(res{i}, 2) final.units '. '];
         case 'spline'
              [res{i} info{i}] = calc_resolution_crosspairs_3D(data{i}, record, options);
@@ -687,6 +705,46 @@ drawnow
 
 handles.record = record;
 guidata(hObject, handles);
+
+function [spacewin, ok] = get_resolution_spacewin(spacewin, data)
+% Region of interest for the resolution calculation: reuse the saved one or
+% draw a new one with spacewin_gui (from smlm-analysis).
+ok = true;
+if ~exist('spacewin_gui', 'file')
+    errordlg(['The resolution calculation needs the smlm-analysis code ', ...
+        '(https://github.com/VeatchLab/smlm-analysis) on the MATLAB path.'], ...
+        'Resolution', 'modal');
+    ok = false;
+    return
+end
+if ~isempty(spacewin) && spacewin_isvalid(spacewin)
+    answer = questdlg('Use the saved region of interest for the resolution calculation, or draw a new one?', ...
+        'Region of interest', 'Use saved', 'Draw new', 'Cancel', 'Use saved');
+    switch answer
+        case 'Use saved'
+            return
+        case 'Draw new'
+            % fall through to drawing
+        otherwise
+            ok = false;
+            return
+    end
+end
+% spacewin_gui shows the points of each channel; it needs x, y, t per channel
+pts = struct('x', {}, 'y', {}, 't', {});
+for i = 1:numel(data)
+    d = reshape(data{i}', 1, []);
+    n = arrayfun(@(s) numel(s.x), d);
+    pts(i).x = [d.x];
+    pts(i).y = [d.y];
+    pts(i).t = repelem(1:numel(d), n);
+end
+newwin = spacewin_gui(pts);
+if isempty(newwin) || ~spacewin_isvalid(newwin) || spacewin_area(newwin) <= 0 % nothing drawn
+    ok = false;
+    return
+end
+spacewin = newwin;
 
 function grouping_button_Callback(hObject, ~, handles)
 final = getdataset(handles, 'final');
