@@ -59,6 +59,13 @@ options.calc_error = 1;
 options.broadsweep = 0;
 options.fix_nframes_per_alignment = 1;
 options.skip_correction = 0;
-options.version = 0.1;
+
+% options for limiting which data are compared (used by compute_drift_meanshift_2D)
+options.local_tbins_flag = 1;   % 1 = only compare time blocks that are close in time
+options.local_tbin_width = 10;  % how many time blocks ahead each block is compared with
+options.downsample_flag = 0;    % 1 = randomly downsample localizations in each frame
+options.points_per_frame = 100; % localizations kept per frame when downsampling
+
+options.version = 0.2;
 
 
