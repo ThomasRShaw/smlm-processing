@@ -665,7 +665,7 @@ end
 
 % 2D channels use the published method, which needs a region of interest:
 % draw it the first time, then offer to reuse it
-if any(strcmp({handles.record.SPspecs.fit_method}, 'gaussianPSF'))
+if any(ismember({handles.record.SPspecs.fit_method}, {'gaussianPSF', 'multiemitter'}))
     [handles.record.res_specs.spacewin, ok] = get_resolution_spacewin(...
         handles.record.res_specs.spacewin, data);
     if ~ok
@@ -680,7 +680,7 @@ options = handles.record.res_specs;
 st = 'Done: ';
 for i=1:length(data)
     switch record.SPspecs(i).fit_method
-        case 'gaussianPSF'
+        case {'gaussianPSF', 'multiemitter'} % 2D
             try
                 [res{i}, info{i}] = calc_resolution_lsf(data{i}, record, options);
             catch ME

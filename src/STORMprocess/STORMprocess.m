@@ -1,14 +1,17 @@
 function [data,bginfo,metadata] = STORMprocess(all_specs)
 all_specs = check_specs(all_specs);
+all_specs = mfa_specs_default(all_specs); % multi-emitter settings for older specs
 
 % There's a specs for each channel
 nchan = numel(all_specs);
 
-% a fit queue for each channel
+% a fit queue for each channel (multi-emitter channels are fitted directly on the GPU)
+ismfa = strcmp({all_specs.fit_method}, 'multiemitter');
+width_checked = false(1, numel(all_specs)); % fixed PSF width checked on the first movie
 fq = cell(1,nchan);
 data = cell(1,nchan);
 bginfo = cell(1,nchan);
-for ichan = 1:nchan
+for ichan = find(~ismfa)
     fq{ichan} = FitQueue(all_specs(ichan)); %% need to update FitQueue
 end
 
@@ -103,6 +106,23 @@ for imov = 1:nmov
         % Specs for this channel:
         specs = all_specs(ichan);
 
+        if ismfa(ichan)
+            % multi-emitter fitting: find regions (keeping neighbours), fit on the GPU,
+            % keep each emitter once
+            [boxes, ctr, bgi] = segment_mfa(Iall{ichan}, specs);
+            fits = fitpsf_gpumfa(boxes, specs);
+            clear boxes
+            [mdata, bgi.discvals] = mfa_collect(fits, ctr, size(Iall{ichan}, 3), specs.r_centroid, dx, dy);
+            if specs.mfa_check_width && ~width_checked(ichan)
+                check_mfa_width(mdata, specs, ichan, movie_fname); % stops here if PSFwidth is off
+                width_checked(ichan) = true;
+            end
+            bgi.pts = arrayfun(@(d) [d.x(:) - dx, d.y(:) - dy], mdata, 'UniformOutput', false);
+            bginfo{ichan}(imov) = bgi;
+            data{ichan}(imov, 1:numel(mdata)) = mdata;
+            continue
+        end
+
         % segment and compute background
         bginfo{ichan}(imov) = segment(Iall{ichan},specs);
         coords = bginfo{ichan}(imov).pts;
@@ -135,7 +155,7 @@ for imov = 1:nmov
 end
 
 % wait for remaining fits
-for ichan = 1:nchan
+for ichan = find(~ismfa)
     fq{ichan}.waitall();
     data{ichan} = fq{ichan}.extract();
 end
@@ -153,6 +173,28 @@ for imov = 1:nmov
 end
 
 fprintf('\n'); % make sure prompt is on new line
+
+function check_mfa_width(mdata, specs, ichan, movie_fname)
+% Stop early if the fixed PSF width does not match the width measured in the
+% first movie (multi-emitter fitting assumes the PSF width is known).
+[w, nused] = psf_width_from_fits(mdata);
+if nused < 50
+    warning('STORMprocess:psfWidth', ['Channel %d: only %d bright single-emitter localizations ' ...
+        'in %s; PSF width not checked.'], ichan, nused, movie_fname);
+    return
+end
+ratio = specs.PSFwidth / w;
+r = specs.mfa_width_range;
+fprintf('\nchannel %d: fixed PSF width %.3g px, measured %.3g px in %s (%d localizations)\n', ...
+    ichan, specs.PSFwidth, w, movie_fname, nused);
+if ratio < r(1) || ratio > r(2)
+    error('STORMprocess:psfWidth', ['Channel %d: the fixed PSF width (PSFwidth = %.3g px) is %+.0f%% ' ...
+        'from the width measured in %s (%.3g px, median of %d bright single-emitter fits). ' ...
+        'Multi-emitter fitting needs a fixed width close to the real one. Set "PSF sigma" ' ...
+        'to %.2f in the fitting settings (or use "Measure PSF width" there), or set ' ...
+        'mfa_check_width = false to skip this check.'], ...
+        ichan, specs.PSFwidth, 100*(ratio - 1), movie_fname, w, nused, w);
+end
 
 function specs = check_specs(specs)
 % if arg is a filename
