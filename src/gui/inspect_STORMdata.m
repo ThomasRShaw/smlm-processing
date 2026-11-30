@@ -116,8 +116,10 @@ handles.Itoshow = handles.im.CData;
 handles.view_key = [];
 h = zoom(r_axes);
 h.Enable = 'on';
-h.ActionPreCallback = @(obj, evd) pre_zoom_callback(evd.Axes);
-h.ActionPostCallback = @(obj, evd) view_changed(evd.Axes);
+% zoom to exactly the rectangle drawn (the image area changes shape to fit),
+% instead of MATLAB's default of keeping the image area's shape
+h.ActionPreCallback = @(obj, evd) pre_zoom_free_aspect(evd.Axes);
+h.ActionPostCallback = @(obj, evd) post_zoom_free_aspect(evd.Axes);
 hp = pan(handles.figure1);
 hp.ActionPreCallback = @(obj, evd) pre_zoom_callback(evd.Axes);
 hp.ActionPostCallback = @(obj, evd) view_changed(evd.Axes);
@@ -239,6 +241,34 @@ if ~isempty(handles.vals_hist) && get(handles.update_hist_box, 'Value')
             handles.y > newylim(1) & handles.y < newylim(2);
     handles.vals_hist = histogram(handles.vals_axes, handles.c(inds));
 end
+
+% With square pixels (DataAspectRatio 1:1), MATLAB's zoom tool expands the
+% rectangle you draw to keep the current shape of the image area. To zoom to
+% exactly the drawn rectangle: during the zoom, pin the axes to the area the
+% image currently fills (so nothing moves on screen) and let the aspect ratio
+% float; afterwards restore square pixels, and the image area reshapes to
+% fit the new region.
+function pre_zoom_free_aspect(ax)
+pre_zoom_callback(ax);
+p = getpixelposition(ax);
+r = diff(ax.XLim)/diff(ax.YLim); % width/height of visible region
+if p(3)/p(4) > r
+    box = [p(1) + (p(3) - p(4)*r)/2, p(2), p(4)*r, p(4)];
+else
+    box = [p(1), p(2) + (p(4) - p(3)/r)/2, p(3), p(3)/r];
+end
+setappdata(ax, 'normal_position', ax.Position);
+setpixelposition(ax, box);
+ax.DataAspectRatioMode = 'auto';
+ax.PlotBoxAspectRatioMode = 'auto';
+
+function post_zoom_free_aspect(ax)
+if isappdata(ax, 'normal_position')
+    ax.Units = 'normalized';
+    ax.Position = getappdata(ax, 'normal_position');
+end
+ax.DataAspectRatio = [1 1 1];
+view_changed(ax);
 
 % Called after the visible region changed: redraw scale bar, re-render image
 function view_changed(ax)
