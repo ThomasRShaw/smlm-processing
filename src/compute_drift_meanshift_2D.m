@@ -88,11 +88,11 @@ else
     local_tbins_flag = 0;
     local_tbin_width = 0;
 end
-    
-%[NR] dxsall and dysall are for storing peaks
-storage_it = 1;
-dxsall = {};
-dysall = {};
+
+% Note: the pair lists (dx, dy) for each pair of time blocks used to be kept
+% in memory here ("dxsall"/"dysall") for saving to drift_peaks.mat, but the
+% save was switched off and they were never used. Keeping them could use many
+% GB, so they are no longer stored.
 
 %p = gcp;
 for i = 1:nTimeBin - 1
@@ -134,11 +134,6 @@ for i = 1:nTimeBin - 1
         taumin = min(min(tref) - max(tthis), min(tthis) - max(tref)); taumax = -taumin;
         
         [dx, dy, dt] = crosspairs(x1, y1, tref, x2, y2, tthis, rmax, taumin, taumax, noutmax);
-        
-        %[NR] Append to dxsall, dysall
-        dxsall{storage_it} = dx;
-        dysall{storage_it} = dy;
-        storage_it = storage_it + 1;
 
         % remove all pairs with abs(dt) < corr_time
         if min(abs(dt)) <= corr_time
@@ -190,12 +185,6 @@ for i = 1:nTimeBin - 1
      fprintf('Finished with time bin %i\n', i)
 end
 
-%[NR] save dxsall and dysall separately
-drift_peaks.dxs = dxsall;
-drift_peaks.dys = dysall;
-disp('Saving Drift Peak Data...')
-%save('drift_peaks.mat','-struct','drift_peaks');
-disp('Drift peaks saved!')
 
 % check if the median of the predicted error is > loc_prec/4. If so, some of the
 % alignments may be false peaks
