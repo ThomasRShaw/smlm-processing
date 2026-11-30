@@ -419,6 +419,40 @@ handles.specs(handles.channel).r_maxgroup=val;
 set(hObject, 'String', num2str(val));
 guidata(hObject, handles);
 
+function mfa_measure_width_button_Callback(hObject, ~, handles)
+% Fit the first movie of this channel and report the PSF width of bright
+% single-emitter localizations; offer to use it as PSF sigma.
+s = handles.specs(handles.channel);
+if isempty(s.movie_fnames)
+    errordlg('Add movie files for this channel first.', 'Measure PSF width', 'modal');
+    return
+end
+s.movie_fnames = s.movie_fnames(1);
+s.fit_method = 'multiemitter'; s.mfa_nmax = 1; s.mfa_check_width = false;
+label = get(hObject, 'String');
+set(hObject, 'String', 'Measuring...', 'Enable', 'off'); drawnow;
+restore = onCleanup(@() set(hObject, 'String', label, 'Enable', 'on'));
+try
+    d = STORMprocess(s);
+catch ME
+    errordlg(['Could not measure the PSF width: ', ME.message], 'Measure PSF width', 'modal');
+    return
+end
+[w, n] = psf_width_from_fits(reshape(d{1}, 1, []));
+if ~isfinite(w)
+    errordlg('No bright single-emitter localizations found in the first movie.', 'Measure PSF width', 'modal');
+    return
+end
+msg = sprintf(['Measured PSF width in %s: %.2f px (median of %d bright single-emitter fits).\n' ...
+    'Current PSF sigma: %.2f px.\n\nUse %.2f px as PSF sigma for channel %d?'], ...
+    s.movie_fnames{1}, w, n, handles.specs(handles.channel).PSFwidth, w, handles.channel);
+if strcmp(questdlg(msg, 'Measure PSF width', 'Use measured width', 'Keep current', 'Use measured width'), ...
+        'Use measured width')
+    handles.specs(handles.channel).PSFwidth = round(w, 2);
+    set(handles.PSFwidth_edit, 'String', num2str(round(w, 2)));
+    guidata(hObject, handles);
+end
+
 function mfa_edit_Callback(hObject, ~, handles)
 % one callback for all multi-emitter settings; the field name comes from the tag
 field = strrep(get(hObject, 'Tag'), '_edit', '');

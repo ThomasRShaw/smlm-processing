@@ -12,12 +12,18 @@ function specs = mfa_specs_default(specs)
 %      mfa_thresh   detection threshold, in units of the background noise
 %                   of the filtered image                                    5
 %      mfa_iters    Newton iterations per fit                                50
+%      mfa_check_width  stop after the first movie if PSFwidth does not match
+%                   the measured width (see PSF_WIDTH_FROM_FITS)             true
+%      mfa_width_range  allowed PSFwidth / measured width. A too-wide fixed
+%                   width merges close molecules; a narrower one costs
+%                   little (simulations), hence the asymmetric range         [0.8 1.1]
 %
 %    The fixed PSF width (specs.PSFwidth) and region radius (specs.r_centroid,
 %    region = 2*r_centroid+1 pixels square) are shared with the other methods.
 
 defaults = struct('mfa_nmax', 5, 'mfa_pvalue', 1e-6, 'mfa_minI', 30, ...
-    'mfa_minsep', 0.5, 'mfa_thresh', 5, 'mfa_iters', 50);
+    'mfa_minsep', 0.5, 'mfa_thresh', 5, 'mfa_iters', 50, ...
+    'mfa_check_width', true, 'mfa_width_range', [0.8 1.1]);
 f = fieldnames(defaults);
 for k = 1:numel(f)
     if ~isfield(specs, f{k})
