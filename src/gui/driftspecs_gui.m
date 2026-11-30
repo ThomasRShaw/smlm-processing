@@ -55,7 +55,7 @@ end
 handles.specs = varargin{1};
 culled = varargin{2};
 
-specs_version = 0.1;
+specs_version = 0.2;
 % Fill in missing values from default
 handles.specs = validate_driftspecs(handles.specs, specs_version, culled);
 
@@ -103,6 +103,11 @@ set(handles.broadsweep_checkbox, 'value', s.broadsweep)
 set(handles.fix_nframes_per_alignment_checkbox, 'value', s.fix_nframes_per_alignment)
 set(handles.skip_correction_checkbox, 'value', s.skip_correction)
 
+set(handles.local_tbins_flag_checkbox, 'value', s.local_tbins_flag)
+set(handles.local_tbin_width_edit, 'String', num2str(s.local_tbin_width));
+set(handles.downsample_flag_checkbox, 'value', s.downsample_flag)
+set(handles.points_per_frame_edit, 'String', num2str(s.points_per_frame));
+
 interp_methods = {'linear', 'cubic'};
 set(handles.interp_method_menu, 'String', interp_methods);
 set(handles.interp_method_menu, 'Value', find(strcmp(interp_methods, s.interp_method)));
@@ -131,6 +136,11 @@ s.correctz = get(handles.correctz_checkbox, 'value');
 s.broadsweep = get(handles.broadsweep_checkbox, 'value');
 s.fix_nframes_per_alignment = get(handles.fix_nframes_per_alignment_checkbox, 'value');
 s.skip_correction = get(handles.skip_correction_checkbox, 'value');
+
+s.local_tbins_flag = get(handles.local_tbins_flag_checkbox, 'value');
+s.local_tbin_width = max(1, round(str2double(get(handles.local_tbin_width_edit, 'String'))));
+s.downsample_flag = get(handles.downsample_flag_checkbox, 'value');
+s.points_per_frame = max(1, round(str2double(get(handles.points_per_frame_edit, 'String'))));
 
 interp_methods = get(handles.interp_method_menu, 'String');
 s.interp_method = interp_methods{get(handles.interp_method_menu, 'value')};

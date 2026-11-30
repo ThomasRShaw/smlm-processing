@@ -17,17 +17,39 @@ end
 
 function driftspecs = update_driftspecs(driftspecs, datastruct)
 % UPDATE_driftspecs update the driftspecs struct from its current version to the next one
-fprintf('input driftspecs was version %f. updating now\n', driftspecs.version);
-% retain settings from previous version of driftspecs
-dold = driftspecs;
-if isfield(datastruct.data{1}(1), 'z')
-    driftspecs = drift_default(datastruct, 'spline');
-else
-    driftspecs = drift_default(datastruct, 'gaussianPSF');
-end
-fs = fieldnames(dold);
-for i = 1:numel(fs)
-    driftspecs.(fs{i}) = dold.(fs{i});
-end
+fprintf('input driftspecs was version %g. updating now\n', driftspecs.version);
 
-driftspecs.version = 0.1;
+% Options added in version 0.2. These values reproduce how records made
+% before 0.2 were processed (all time blocks compared, no downsampling), so
+% reprocessing an old record gives the same result. New records get the
+% defaults from drift_default instead.
+v02_old_behavior = struct('local_tbins_flag', 0, 'local_tbin_width', 10, ...
+    'downsample_flag', 0, 'points_per_frame', 100);
+
+if driftspecs.version < 0.1
+    % 0 -> 0.1: retain settings from previous version, fill the rest from defaults
+    dold = driftspecs;
+    if isfield(datastruct.data{1}(1), 'z')
+        driftspecs = drift_default(datastruct, 'spline');
+    else
+        driftspecs = drift_default(datastruct, 'gaussianPSF');
+    end
+    % leave the 0.2 options to the 0.1 -> 0.2 step below
+    driftspecs = rmfield(driftspecs, fieldnames(v02_old_behavior));
+    fs = fieldnames(dold);
+    for i = 1:numel(fs)
+        driftspecs.(fs{i}) = dold.(fs{i});
+    end
+    driftspecs.version = 0.1;
+elseif driftspecs.version < 0.2
+    % 0.1 -> 0.2: add local time bin and downsampling options if missing
+    fs = fieldnames(v02_old_behavior);
+    for i = 1:numel(fs)
+        if ~isfield(driftspecs, fs{i})
+            driftspecs.(fs{i}) = v02_old_behavior.(fs{i});
+        end
+    end
+    driftspecs.version = 0.2;
+else
+    error('No update defined from driftspecs version %g', driftspecs.version)
+end
