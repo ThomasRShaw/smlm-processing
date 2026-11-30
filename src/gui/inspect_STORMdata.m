@@ -92,9 +92,6 @@ set(handles.color_by_menu, 'String', fields);
 % get preliminary imagestruct and reconstruction
 set(handles.units_text, 'String', ['Units: ', handles.istruct.units]);
 
-[handles.Merge, handles.I] = imerge_from_imagestruct(handles.istruct);
-handles.Itoshow = handles.Merge;
-
 set(handles.psize_edit, 'String', num2str(handles.istruct.psize));
 
 set(handles.cmax1_edit, 'String', num2str(handles.istruct.cmax(1)));
@@ -105,16 +102,40 @@ set(handles.psf1_edit, 'String', num2str(handles.istruct.sigmablur(1)));
 
 
 % set up axes for reconstruction
+% Only the part of the image that is on screen gets rendered (see
+% render_view), so start with a tiny placeholder that spans the full field
+% of view to set up the axes limits.
 r_axes = axes('Parent', handles.image_panel, 'Units', 'Normalized',...
                 'Position', [0.02, 0.02, .96, .96]);
 handles.r_axes = r_axes;
-handles.im = imshow(handles.Itoshow, handles.istruct.imageref, ...
+full = handles.istruct.imageref;
+handles.im = imshow(zeros(2, 2, 3, 'single'), ...
+                imref2d([2 2], full.XWorldLimits, full.YWorldLimits), ...
                 'Parent', r_axes, 'Border', 'tight');
+handles.Itoshow = handles.im.CData;
+handles.view_key = [];
 h = zoom(r_axes);
 h.Enable = 'on';
-h.ActionPreCallback = @(obj, evd) pre_zoom_callback(evd.Axes);
-h.ActionPostCallback = @(obj, evd) post_zoom_callback(evd.Axes, handles.istruct.units);
+% zoom to exactly the rectangle drawn (the image area changes shape to fit),
+% instead of MATLAB's default of keeping the image area's shape
+h.ActionPreCallback = @(obj, evd) pre_zoom_free_aspect(evd.Axes);
+h.ActionPostCallback = @(obj, evd) post_zoom_free_aspect(evd.Axes);
+hp = pan(handles.figure1);
+hp.ActionPreCallback = @(obj, evd) pre_zoom_callback(evd.Axes);
+hp.ActionPostCallback = @(obj, evd) view_changed(evd.Axes);
 axis(r_axes, 'equal','off');
+r_axes.XLimMode = 'manual'; r_axes.YLimMode = 'manual';
+
+% Re-render whenever the visible region changes by any means (zoom, pan,
+% scroll wheel, axes toolbar, ...). A short timer waits until the change is
+% finished so the image is not re-rendered many times while dragging.
+render_timer = timer('StartDelay', 0.3, 'ExecutionMode', 'singleShot', ...
+    'TimerFcn', @(~, ~) timed_view_changed(handles.figure1));
+setappdata(handles.figure1, 'render_timer', render_timer);
+addlistener(r_axes, {'XLim', 'YLim'}, 'PostSet', ...
+    @(~, ~) schedule_view_changed(handles.figure1));
+addlistener(handles.figure1, 'ObjectBeingDestroyed', ...
+    @(~, ~) delete_render_timer(render_timer));
 handles.pts = [];
 handles.cbar = [];
 
@@ -162,9 +183,11 @@ set(handles.colormap_popup, 'Value', 1);
 
 guidata(hObject, handles);
 
-% put initial scale bar
+% render the initial view and put initial scale bar
 % this has to be done after handles are set
+render_view(handles, true);
 post_zoom_callback(r_axes, handles.istruct.units);
+setappdata(handles.figure1, 'last_limits', [r_axes.XLim, r_axes.YLim]);
 
 function varargout = inspect_STORMdata_OutputFcn(~, ~, handles)
 varargout{1} = handles.output;
@@ -217,6 +240,153 @@ if ~isempty(handles.vals_hist) && get(handles.update_hist_box, 'Value')
     inds = handles.x > newxlim(1) & handles.x < newxlim(2) & ...
             handles.y > newylim(1) & handles.y < newylim(2);
     handles.vals_hist = histogram(handles.vals_axes, handles.c(inds));
+end
+
+% With square pixels (DataAspectRatio 1:1), MATLAB's zoom tool expands the
+% rectangle you draw to keep the current shape of the image area. To zoom to
+% exactly the drawn rectangle: during the zoom, pin the axes to the area the
+% image currently fills (so nothing moves on screen) and let the aspect ratio
+% float; afterwards restore square pixels, and the image area reshapes to
+% fit the new region.
+function pre_zoom_free_aspect(ax)
+pre_zoom_callback(ax);
+p = getpixelposition(ax);
+r = diff(ax.XLim)/diff(ax.YLim); % width/height of visible region
+if p(3)/p(4) > r
+    box = [p(1) + (p(3) - p(4)*r)/2, p(2), p(4)*r, p(4)];
+else
+    box = [p(1), p(2) + (p(4) - p(3)/r)/2, p(3), p(3)/r];
+end
+setappdata(ax, 'normal_position', ax.Position);
+setpixelposition(ax, box);
+ax.DataAspectRatioMode = 'auto';
+ax.PlotBoxAspectRatioMode = 'auto';
+
+function post_zoom_free_aspect(ax)
+if isappdata(ax, 'normal_position')
+    ax.Units = 'normalized';
+    ax.Position = getappdata(ax, 'normal_position');
+end
+ax.DataAspectRatio = [1 1 1];
+view_changed(ax);
+
+% Called after the visible region changed: redraw scale bar, re-render image
+function view_changed(ax)
+fig = ancestor(ax, 'figure');
+if isappdata(fig, 'in_view_update') && getappdata(fig, 'in_view_update')
+    return
+end
+setappdata(fig, 'in_view_update', true);
+cleanup = onCleanup(@() setappdata(fig, 'in_view_update', false));
+handles = guidata(ax);
+pre_zoom_callback(ax);
+post_zoom_callback(ax, handles.istruct.units);
+setappdata(fig, 'last_limits', [ax.XLim, ax.YLim]);
+render_view(guidata(ax));
+
+% axes limits changed: (re)start the timer, so we render once changes stop
+function schedule_view_changed(fig)
+if ~isvalid(fig) || (isappdata(fig, 'in_view_update') && getappdata(fig, 'in_view_update'))
+    return
+end
+t = getappdata(fig, 'render_timer');
+if ~isempty(t) && isvalid(t)
+    stop(t);
+    start(t);
+end
+
+function timed_view_changed(fig)
+if ~isvalid(fig)
+    return
+end
+handles = guidata(fig);
+ax = handles.r_axes;
+if isequal(getappdata(fig, 'last_limits'), [ax.XLim, ax.YLim])
+    return % nothing changed (or already handled by the zoom/pan callback)
+end
+view_changed(ax);
+
+function delete_render_timer(t)
+if isvalid(t)
+    stop(t);
+    delete(t);
+end
+
+% Visible part of the data, in world units: [left right top bottom]
+function win = visible_window(handles)
+full = handles.istruct.imageref;
+xl = handles.r_axes.XLim;
+yl = handles.r_axes.YLim;
+win = [max(xl(1), full.XWorldLimits(1)), min(xl(2), full.XWorldLimits(2)), ...
+       max(yl(1), full.YWorldLimits(1)), min(yl(2), full.YWorldLimits(2))];
+
+% Render only the visible region, with pixels no smaller than psize and no
+% smaller than one screen pixel, so memory use stays about the size of the
+% screen no matter how large the field of view or how small psize is.
+% FORCE re-renders even if the view did not change (e.g. new cmax).
+function handles = render_view(handles, force)
+if nargin < 2
+    force = false;
+end
+win = visible_window(handles);
+if win(2) <= win(1) || win(4) <= win(3)
+    return % panned completely off the data
+end
+
+psize = handles.istruct.psize;
+axpix = getpixelposition(handles.r_axes);
+axpix = max(axpix(3:4), [100 100]);
+dpsize = max([psize, (win(2) - win(1))/axpix(1), (win(4) - win(3))/axpix(2)]);
+
+key = [win, dpsize, psize];
+if ~force && isequal(key, handles.view_key)
+    return
+end
+
+% render a margin around the visible region so the blur at the edges is
+% right and small pans do not show empty borders
+full = handles.istruct.imageref;
+margin = 3*max(handles.istruct.sigmablur) + 2*dpsize;
+rwin = [max(win(1) - margin, full.XWorldLimits(1)), min(win(2) + margin, full.XWorldLimits(2)), ...
+        max(win(3) - margin, full.YWorldLimits(1)), min(win(4) + margin, full.YWorldLimits(2))];
+is = handles.istruct;
+is.imageref = default_iref(rwin, dpsize);
+
+try
+    [Merge, I] = imerge_from_imagestruct(is);
+catch ME
+    if strcmp(ME.identifier, 'smlm:notEnoughMemory')
+        errordlg(ME.message, 'Not enough memory', 'modal');
+        return % keep showing the previous image
+    end
+    rethrow(ME);
+end
+
+handles.Merge = Merge;
+handles.I = I;
+handles.view_iref = is.imageref;
+handles.view_key = key;
+if dpsize > psize*(1 + 1e-6)
+    title_str = sprintf('Shown at %.3g %s/pixel (zoom in to see %.3g %s pixels)', ...
+        dpsize, is.units, psize, is.units);
+else
+    title_str = sprintf('Shown at %.3g %s/pixel', psize, is.units);
+end
+set(handles.image_panel, 'Title', title_str);
+handles = redraw_image(handles);
+
+% Pick the merged image or a single channel, according to the checkboxes
+function Itoshow = choose_image(handles, Merge, I)
+usechan = zeros(1,handles.nchannel);
+usechan(1) = get(handles.reconstruct_ch1_checkbox, 'Value');
+usechan(2) = get(handles.reconstruct_ch2_checkbox, 'Value');
+if all(usechan)
+    Itoshow = Merge;
+elseif ~any(usechan)
+    Itoshow = zeros(size(Merge), 'like', Merge);
+else
+    ind = find(usechan);
+    Itoshow = I{ind(1)};
 end
 
 function [firstmov, lastmov, firstframe, lastframe] = check_datarange(handles)
@@ -392,8 +562,7 @@ if newptsdata % update which points are here
 end
 
 if newdatarange
-    [handles.Merge, handles.I] = imerge_from_imagestruct(handles.istruct);
-    redraw_image(handles);
+    handles = render_view(handles, true);
 end
 
 if redrawpoints
@@ -441,35 +610,56 @@ update_caxis(handles);
 
 guidata(hObject, handles);
 
-function redraw_image(handles)
+function handles = redraw_image(handles)
 % Figure out which image
-usechan = zeros(1,handles.nchannel);
-usechan(1) = get(handles.reconstruct_ch1_checkbox, 'Value');
-usechan(2) = get(handles.reconstruct_ch2_checkbox, 'Value');
-if all(usechan)
-    Itoshow = handles.Merge;
-elseif ~any(usechan)
-    Itoshow = zeros([handles.istruct.imageref.ImageSize, 3]);
-else
-    ind = find(usechan);
-    Itoshow = handles.I{ind(1)};
+if ~isfield(handles, 'Merge')
+    return % nothing rendered yet
 end
+Itoshow = choose_image(handles, handles.Merge, handles.I);
 
-% do the drawing
-if isempty(handles.im)
-    handles.im = imshow(Itoshow, handles.istruct.imageref, ...
-                'Parent', handles.r_axes, 'Border', 'tight');
-else
-    set(handles.im, 'CData', Itoshow, 'XData', handles.istruct.imageref.XWorldLimits,...
-        'YData', handles.istruct.imageref.YWorldLimits);
-end
+% do the drawing. XData/YData are the centers of the first and last pixels
+ir = handles.view_iref;
+hx = ir.PixelExtentInWorldX/2;
+hy = ir.PixelExtentInWorldY/2;
+set(handles.im, 'CData', Itoshow, ...
+    'XData', ir.XWorldLimits + [hx, -hx], 'YData', ir.YWorldLimits + [hy, -hy]);
 
 handles.Itoshow = Itoshow;
 guidata(handles.figure1, handles);
 
+% Save the region currently in view, rendered at the full pixel size psize
+% (the screen may show it with coarser pixels when zoomed out)
 function save_button_Callback(~, ~, handles)
 fname = get(handles.image_fname_edit, 'String');
-imwrite(handles.Itoshow, fname);
+win = visible_window(handles);
+if win(2) <= win(1) || win(4) <= win(3)
+    errordlg('No data in view to save.', 'Save image', 'modal');
+    return
+end
+psize = handles.istruct.psize;
+nx = ceil((win(2) - win(1))/psize);
+ny = ceil((win(4) - win(3))/psize);
+% render with a margin (so blur at the edges is right), then crop it off
+m = ceil(3*max(handles.istruct.sigmablur)/psize);
+is = handles.istruct;
+is.imageref = default_iref([win(1) - m*psize, win(1) + (nx + m)*psize, ...
+                            win(3) - m*psize, win(3) + (ny + m)*psize], psize);
+try
+    [Merge, I] = imerge_from_imagestruct(is);
+catch ME
+    if strcmp(ME.identifier, 'smlm:notEnoughMemory')
+        errordlg(['Could not save the image: ', ME.message], 'Not enough memory', 'modal');
+        return
+    end
+    rethrow(ME);
+end
+Isave = choose_image(handles, Merge, I);
+clear Merge I
+Isave = Isave(m + (1:ny), m + (1:nx), :);
+% 8-bit, as imwrite used to produce from the (double) images before; imwrite
+% cannot write single-precision images to TIFF
+imwrite(im2uint8(Isave), fname);
+fprintf('Saved %d x %d pixel image (%.3g %s/pixel) to %s\n', nx, ny, psize, is.units, fname);
 
 function save_imagestruct_pushbutton_Callback(hObject, eventdata, handles)
 fname = get(handles.istruct_fname_edit, 'String');
@@ -501,17 +691,15 @@ if strcmp(fieldname, 'psize')
     handles.istruct.imageref = default_iref(handles.data{1}, newval);
 end
 
-[handles.Merge, handles.I] = imerge_from_imagestruct(handles.istruct);
 guidata(hObject, handles);
-redraw_image(handles);
+render_view(handles, true);
 
 function new_istruct_field_str(hObject, handles, fieldname, chan)
 newval = get(hObject, 'String');
 handles.istruct.(fieldname)(chan) = newval;
 
-[handles.Merge, handles.I] = imerge_from_imagestruct(handles.istruct);
 guidata(hObject, handles);
-redraw_image(handles);
+render_view(handles, true);
 
 function cmax1_edit_Callback(hObject, ~, handles)
 new_istruct_field_num(hObject,handles,'cmax', 1);

@@ -1,4 +1,17 @@
 function [Imerge, If, ir] = imerge_from_imagestruct(istruct, varargin)
+% IMERGE_FROM_IMAGESTRUCT render a (merged, colored) reconstruction
+%    [IMERGE, IF, IR] = IMERGE_FROM_IMAGESTRUCT(ISTRUCT) renders the region
+%    and pixel grid given by ISTRUCT.imageref. IMERGE is the merged RGB image,
+%    IF{i} the RGB image of channel i (both single precision, 0..1).
+%
+%    To render only part of the field of view, or with coarser pixels, set
+%    ISTRUCT.imageref to a different imref2d (e.g. from DEFAULT_IREF with a
+%    window). Brightness (cmin/cmax) and blur (sigmablur) keep the same meaning
+%    as at pixel size ISTRUCT.psize.
+%
+%    Before rendering, the memory needed is checked against the memory that
+%    is free (see CHECK_MEMORY). If it is too much, an error with identifier
+%    'smlm:notEnoughMemory' is thrown instead of risking a MATLAB crash.
 
 if isfield(istruct, 'data') && ~isempty(istruct.data)
     ds = istruct.data;
@@ -43,23 +56,42 @@ else
     ir = default_iref(ds.data{1}, istruct.psize);
 end
 
-cm_size = 256;
-cm = gray(cm_size);
-Imerge = zeros([ir.ImageSize, 3]);
+% pixel size actually used for this rendering. Usually equal to istruct.psize,
+% but a viewer may render a coarser overview or a sub-region.
+pix = ir.PixelExtentInWorldX;
+
+% Check memory before allocating anything large. Per pixel: merged RGB (12 B)
+% + RGB per channel (12 B each) + temporary images while rendering one
+% channel (histogram 8 B as double + 3 single images 12 B). Per localization:
+% coordinate copies and bin indices (~32 B).
+npix = prod(ir.ImageSize);
+maxpts = max(cellfun(@(d) sum(arrayfun(@(s) numel(s.x), d(:))), ds.data));
+nbytes = npix*(12 + 12*istruct.channels + 20) + 32*maxpts;
+check_memory(nbytes, sprintf('Rendering a %d x %d pixel image', ...
+    ir.ImageSize(2), ir.ImageSize(1)));
+
+Imerge = zeros([ir.ImageSize, 3], 'single');
 If = cell(1,3);
 % Make images for each channel
 for i = 1:istruct.channels
     d = ds.data{i};
 
-    I = reconstruct(d, ir);
+    I = single(reconstruct(d, ir));
+
+    % keep brightness the same as at pixel size psize (counts per pixel
+    % grow with pixel area)
+    if abs(pix/istruct.psize - 1) > 1e-6
+        I = I * (istruct.psize/pix)^2;
+    end
 
     % sigmas need to be in units of reconstruction pixels
-    sigma = istruct.sigmablur(i)/istruct.psize; 
+    sigma = istruct.sigmablur(i)/pix;
 
 %     PSF = 2*pi*sigma^2*fspecial('gaussian', ceil(4*sigma), sigma);
     PSF = fspecial('gaussian', ceil(4*sigma), sigma);
 
     Iblur = imfilter(I, PSF, 'replicate');
+    clear I
 
     cmin = istruct.cmin(i);
     cmax = istruct.cmax(i);
