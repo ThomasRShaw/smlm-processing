@@ -15,9 +15,10 @@ switch units
         fac = 1e-3;
 end
         
-options.how = 'auto';
-options.groupr = [];
+options.how = 'auto';            % 'auto': radius = multfac x resolution; 'fixed': radius = groupr
+options.groupr = 30*fac;         % radius used when how = 'fixed'
 options.units = units;
-options.multfac = 2;
+options.multfac = 2;             % multiple of the resolution used when how = 'auto'
+options.fallback_groupr = 30*fac;% radius used when how = 'auto' but there is no resolution yet
 
 

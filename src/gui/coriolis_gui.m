@@ -751,25 +751,14 @@ final = getdataset(handles, 'final');
 record = handles.record;
 
 if isfield(record, 'grouping_specs')
-    options = record.grouping_specs;
+    options = validate_grouping_specs(record.grouping_specs);
 else
     options = grouping_default('nm');
-    record.grouping_specs = options;
 end
+record.grouping_specs = options;
 
-how = options.how;
-
-switch how
-    case 'auto'
-        if ~isempty(record.resolution)
-            res = record.resolution;            
-            groupr = cellfun(@(r) options.multfac*r(1), res, 'UniformOutput', false);
-        else
-            groupr = num2cell(30*ones(size(record.SPspecs)));
-        end
-    case 'fixed'
-        groupr = num2cell(options.groupr*ones(size(record.SPspecs))); 
-end
+% radius per channel: a multiple of the resolution, or fixed
+[groupr, how_used] = grouping_radii(options, record_resolution(record), numel(final.data));
 
 handles.grouped_stat.String = 'Grouping...';
 drawnow
@@ -780,12 +769,33 @@ grouped.date = datetime;
 grouped.produced_by = 'apply_grouping';
 grouped.units = 'nm';
 grouped.groupr = groupr;
+grouped.groupr_how = how_used;
 
 handles.grouped = grouped;
 handles.record = record;
 guidata(hObject, handles);
 
-handles.grouped_stat.String = 'Grouping complete';
+radii = strjoin(cellfun(@(r) sprintf('%.3g', r), groupr, 'UniformOutput', false), ', ');
+handles.grouped_stat.String = sprintf('Grouping complete (radius %s %s)', radii, options.units);
+for i = 1:numel(how_used)
+    fprintf('Grouping channel %d: radius %.3g %s (%s)\n', i, groupr{i}, options.units, how_used{i});
+end
 drawnow
 
-function grouping_specs_button_Callback(hObject, eventdata, handles)
+function res = record_resolution(record)
+% record.resolution, or [] if the resolution has not been calculated
+if isfield(record, 'resolution')
+    res = record.resolution;
+else
+    res = [];
+end
+
+function grouping_specs_button_Callback(hObject, ~, handles)
+if isfield(handles.record, 'grouping_specs')
+    specs = handles.record.grouping_specs;
+else
+    specs = grouping_default('nm');
+end
+handles.record.grouping_specs = grouping_specs_gui(specs, ...
+    record_resolution(handles.record), numel(handles.record.SPspecs));
+guidata(hObject, handles);
