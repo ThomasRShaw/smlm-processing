@@ -16,14 +16,23 @@ end
 
 
 function res_specs = update_res_specs(res_specs)
-% UPDATE_res_specs update the res_specs struct from its current version to the next one
-fprintf('input res_specs was version %f. updating now\n', res_specs.version);
-% retain settings from previous version of res_specs
+% UPDATE_res_specs update the res_specs struct to the current version
+%   0 -> 0.1: fill in missing settings from defaults
+%   0.1 -> 0.2: add options for the published method (lsf_*, spacewin)
+% Settings already in res_specs are kept; missing ones come from
+% resolution_default.
+fprintf('input res_specs was version %g. updating now\n', res_specs.version);
 rold = res_specs;
-res_specs = resolution_default('nm');
+if isfield(rold, 'units') && ~isempty(rold.units)
+    res_specs = resolution_default(rold.units);
+else
+    res_specs = resolution_default('nm');
+end
 fs = fieldnames(rold);
 for i = 1:numel(fs)
-    res_specs.(fs{i}) = rold.(fs{i});
+    if ~strcmp(fs{i}, 'version')
+        res_specs.(fs{i}) = rold.(fs{i});
+    end
 end
 
-res_specs.version = 0.1;
+res_specs.version = 0.2;

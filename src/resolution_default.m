@@ -30,5 +30,18 @@ options.binsize = 10*fac;
 options.units = units;
 options.range = [.1 .9 .1 .9 .2 .8];
 
+% options for the published method (calc_resolution_lsf -> spacetime_resolution
+% from smlm-analysis), used for 2D (gaussianPSF) channels. The fields above
+% are used by the older method, which is still used for 3D (spline) channels.
+options.lsf_rmax = 250*fac;           % largest separation r used
+options.lsf_binsize = 5*fac;          % r bin width (r = binsize/2 : binsize : rmax)
+options.lsf_NTauBin = 10;             % number of time-separation (tau) bins
+options.lsf_Bootstrap = false;        % bootstrapped confidence intervals (slow)
+options.lsf_SigmaStartpoint = 10*fac; % starting guess for the fit
+options.lsf_TEdgeMethod = 'actual';   % 'actual' or 'unif' time edge correction
+options.lsf_show_plot = true;         % plot resolution vs. tau
+options.spacewin = [];                % region of interest, drawn with spacewin_gui
+options.version = 0.2;
+
 
 end

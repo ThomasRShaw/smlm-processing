@@ -54,7 +54,7 @@ end
 
 handles.specs = varargin{1};
 
-specs_version = 0.1;
+specs_version = 0.2;
 % Fill in missing values from default
 handles.specs = validate_res_specs(handles.specs, specs_version);
 
@@ -90,6 +90,55 @@ units_options = {'nm', 'px'};
 set(handles.units_menu, 'String', units_options);
 set(handles.units_menu, 'Value', find(strcmp(units_options, s.units)));
 
+% published method (2D channels)
+set(handles.lsf_rmax_edit, 'String', num2str(s.lsf_rmax));
+set(handles.lsf_binsize_edit, 'String', num2str(s.lsf_binsize));
+set(handles.lsf_NTauBin_edit, 'String', num2str(s.lsf_NTauBin));
+set(handles.lsf_SigmaStartpoint_edit, 'String', num2str(s.lsf_SigmaStartpoint));
+tedge_options = {'actual', 'unif'};
+set(handles.lsf_TEdgeMethod_menu, 'String', tedge_options);
+set(handles.lsf_TEdgeMethod_menu, 'Value', max(1, find(strcmp(tedge_options, s.lsf_TEdgeMethod), 1)));
+set(handles.lsf_Bootstrap_checkbox, 'value', s.lsf_Bootstrap)
+set(handles.lsf_show_plot_checkbox, 'value', s.lsf_show_plot)
+update_spacewin_text(handles, s);
+
+function update_spacewin_text(handles, s)
+if isempty(s.spacewin)
+    str = 'Region of interest: none (draw when calculating)';
+    set(handles.clear_spacewin_button, 'Enable', 'off');
+else
+    str = 'Region of interest: saved';
+    if exist('spacewin_area', 'file')
+        try
+            a = spacewin_area(s.spacewin);
+            if strcmp(s.units, 'nm')
+                str = sprintf('Region of interest: saved (%.3g um^2)', a/1e6);
+            else
+                str = sprintf('Region of interest: saved (%.3g %s^2)', a, s.units);
+            end
+        catch
+        end
+    end
+    set(handles.clear_spacewin_button, 'Enable', 'on');
+end
+set(handles.spacewin_text, 'String', str);
+
+function clear_spacewin_button_Callback(hObject, ~, handles)
+handles.specs.spacewin = [];
+update_spacewin_text(handles, handles.specs);
+guidata(hObject, handles);
+
+function v = positive_number(h, old, isint)
+% value of edit box H, or OLD (and reset the box) if it is not a positive number
+v = str2double(get(h, 'String'));
+if isint
+    v = round(v);
+end
+if ~isfinite(v) || v <= 0
+    v = old;
+    set(h, 'String', num2str(old));
+end
+
 function specs = update_specs_from_fields(handles)
 s = handles.specs;
 s.Npts = round(str2double(get(handles.Npts_edit, 'String')));
@@ -100,6 +149,17 @@ s.show_diagnostics = get(handles.show_diagnostics_checkbox, 'value');
 
 units_options = get(handles.units_menu, 'String');
 s.units = units_options{get(handles.units_menu, 'value')};
+
+% published method (2D channels)
+s.lsf_rmax = positive_number(handles.lsf_rmax_edit, s.lsf_rmax, false);
+s.lsf_binsize = positive_number(handles.lsf_binsize_edit, s.lsf_binsize, false);
+s.lsf_NTauBin = positive_number(handles.lsf_NTauBin_edit, s.lsf_NTauBin, true);
+s.lsf_SigmaStartpoint = positive_number(handles.lsf_SigmaStartpoint_edit, s.lsf_SigmaStartpoint, false);
+tedge_options = get(handles.lsf_TEdgeMethod_menu, 'String');
+s.lsf_TEdgeMethod = tedge_options{get(handles.lsf_TEdgeMethod_menu, 'value')};
+s.lsf_Bootstrap = logical(get(handles.lsf_Bootstrap_checkbox, 'value'));
+s.lsf_show_plot = logical(get(handles.lsf_show_plot_checkbox, 'value'));
+% s.spacewin is kept (or cleared by the "Forget saved region" button)
 
 specs = s;
 
