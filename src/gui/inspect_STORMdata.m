@@ -656,7 +656,9 @@ end
 Isave = choose_image(handles, Merge, I);
 clear Merge I
 Isave = Isave(m + (1:ny), m + (1:nx), :);
-imwrite(Isave, fname);
+% 8-bit, as imwrite used to produce from the (double) images before; imwrite
+% cannot write single-precision images to TIFF
+imwrite(im2uint8(Isave), fname);
 fprintf('Saved %d x %d pixel image (%.3g %s/pixel) to %s\n', nx, ny, psize, is.units, fname);
 
 function save_imagestruct_pushbutton_Callback(hObject, eventdata, handles)
