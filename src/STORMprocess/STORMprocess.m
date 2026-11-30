@@ -1,14 +1,16 @@
 function [data,bginfo,metadata] = STORMprocess(all_specs)
 all_specs = check_specs(all_specs);
+all_specs = mfa_specs_default(all_specs); % multi-emitter settings for older specs
 
 % There's a specs for each channel
 nchan = numel(all_specs);
 
-% a fit queue for each channel
+% a fit queue for each channel (multi-emitter channels are fitted directly on the GPU)
+ismfa = strcmp({all_specs.fit_method}, 'multiemitter');
 fq = cell(1,nchan);
 data = cell(1,nchan);
 bginfo = cell(1,nchan);
-for ichan = 1:nchan
+for ichan = find(~ismfa)
     fq{ichan} = FitQueue(all_specs(ichan)); %% need to update FitQueue
 end
 
@@ -103,6 +105,19 @@ for imov = 1:nmov
         % Specs for this channel:
         specs = all_specs(ichan);
 
+        if ismfa(ichan)
+            % multi-emitter fitting: find regions (keeping neighbours), fit on the GPU,
+            % keep each emitter once
+            [boxes, ctr, bgi] = segment_mfa(Iall{ichan}, specs);
+            fits = fitpsf_gpumfa(boxes, specs);
+            clear boxes
+            [mdata, bgi.discvals] = mfa_collect(fits, ctr, size(Iall{ichan}, 3), specs.r_centroid, dx, dy);
+            bgi.pts = arrayfun(@(d) [d.x(:) - dx, d.y(:) - dy], mdata, 'UniformOutput', false);
+            bginfo{ichan}(imov) = bgi;
+            data{ichan}(imov, 1:numel(mdata)) = mdata;
+            continue
+        end
+
         % segment and compute background
         bginfo{ichan}(imov) = segment(Iall{ichan},specs);
         coords = bginfo{ichan}(imov).pts;
@@ -135,7 +150,7 @@ for imov = 1:nmov
 end
 
 % wait for remaining fits
-for ichan = 1:nchan
+for ichan = find(~ismfa)
     fq{ichan}.waitall();
     data{ichan} = fq{ichan}.extract();
 end

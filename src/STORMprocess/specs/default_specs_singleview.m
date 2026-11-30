@@ -41,6 +41,9 @@ specs.spline_calibration_fname = [];
 
 specs.camera_specs = cameraspec_default();
 
+% settings for fit_method = 'multiemitter' (see mfa_specs_default)
+specs = mfa_specs_default(specs);
+
 if nargin / 2 ~= round(nargin/2)
     error('default_specs_singleview: args need to come in pairs!!');
 end

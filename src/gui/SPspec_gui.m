@@ -51,6 +51,7 @@ handles.specs = default_specs_dualview();
 if numel(varargin) > 0
     handles.specs = varargin{1};
 end
+handles.specs = mfa_specs_default(handles.specs); % multi-emitter settings for older specs
 
 handles.nchan = numel(handles.specs);
 handles.channel = 1;
@@ -97,12 +98,24 @@ set(handles.cdim2_edit, 'String', num2str(s.channel_dims(2)));
 set(handles.cdim3_edit, 'String', num2str(s.channel_dims(3)));
 set(handles.cdim4_edit, 'String', num2str(s.channel_dims(4)));
 
-fit_types = {'gaussianPSF', 'spline'};
+fit_types = {'gaussianPSF', 'spline', 'multiemitter'};
 set(handles.fit_type_menu, 'String', fit_types);
 set(handles.fit_type_menu, 'Value', find(strcmp(fit_types, s.fit_method)));
 
+% multi-emitter settings: shown for every method, editable only for 'multiemitter'
+mfa_fields = {'mfa_nmax', 'mfa_pvalue', 'mfa_minI', 'mfa_minsep', 'mfa_thresh'};
+for k = 1:numel(mfa_fields)
+    h = handles.([mfa_fields{k} '_edit']);
+    set(h, 'String', num2str(s.(mfa_fields{k})));
+    if strcmp(s.fit_method, 'multiemitter')
+        set(h, 'Enable', 'on', 'BackgroundColor', [1 1 1], 'ForegroundColor', [0 0 0]);
+    else
+        set(h, 'Enable', 'inactive', 'BackgroundColor', .9*[1 1 1], 'ForegroundColor', .5*[1 1 1]);
+    end
+end
+
 switch s.fit_method
-    case 'gaussianPSF'
+    case {'gaussianPSF', 'multiemitter'}
         handles.spline_calibration_button.Enable = 'inactive';
         handles.spline_calibration_button.ForegroundColor = .5*[1 1 1];
         handles.r_mingroup_edit.Enable = 'inactive';
@@ -404,6 +417,23 @@ function r_maxgroup_edit_Callback(hObject, eventdata, handles)
 val = round(str2double(get(hObject,'String')));
 handles.specs(handles.channel).r_maxgroup=val;
 set(hObject, 'String', num2str(val));
+guidata(hObject, handles);
+
+function mfa_edit_Callback(hObject, ~, handles)
+% one callback for all multi-emitter settings; the field name comes from the tag
+field = strrep(get(hObject, 'Tag'), '_edit', '');
+val = str2double(get(hObject, 'String'));
+old = handles.specs(handles.channel).(field);
+switch field
+    case 'mfa_nmax', ok = isfinite(val) && val >= 1 && val <= 5; val = round(val);
+    case 'mfa_pvalue', ok = isfinite(val) && val > 0 && val < 1;
+    otherwise, ok = isfinite(val) && val > 0;
+end
+if ~ok
+    val = old; % not a valid value: keep the previous one
+end
+set(hObject, 'String', num2str(val));
+handles.specs(handles.channel).(field) = val;
 guidata(hObject, handles);
 
 function fit_type_menu_Callback(hObject, eventdata, handles)
