@@ -414,8 +414,20 @@ fits.units = 'px';
 handles.fits = fits;
 
 handles.record.metadata = metadata;
+
+% multi-emitter channels: switch off culling on xroi/yroi (see cullspecs_for_fit_method)
+note = '';
+for i = 1:min(numel(specs), numel(handles.record.cullspecs))
+    [handles.record.cullspecs{i}, changed] = cullspecs_for_fit_method(...
+        handles.record.cullspecs{i}, specs(i).fit_method);
+    if changed
+        fprintf(['Channel %d was fitted with ''multiemitter'': culling on xroi/yroi switched off ' ...
+            '(culltype ''none''; can be switched back on in the culling window).\n'], i);
+        note = 'xroi/yroi culling off';
+    end
+end
 guidata(hObject, handles);
-set(handles.fits_stat, 'String', {'done', char(fits.date)});
+set(handles.fits_stat, 'String', [{'done', char(fits.date)}, repmat({note}, 1, ~isempty(note))]);
 
 function choose_transform_button_Callback(hObject, ~, handles)
 [fname, fpath] = uigetfile('.mat','Choose a transform...');
