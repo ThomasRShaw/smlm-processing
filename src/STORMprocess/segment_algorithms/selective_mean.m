@@ -4,20 +4,19 @@ function [Ibg, In, Ip] = selective_mean(Iall, coords, radius)
     radius = round(radius-.5);
 
     %% set stuff near coords to nan
+    % (all (2*radius+1)^2 pixels around each point, inside the image; vectorized
+    % per frame, same pixels as the original per-pixel loop)
+    [ox, oy] = meshgrid(-radius:radius, -radius:radius);
+    ox = ox(:)'; oy = oy(:)';
     for i = 1:nFrames % loop over frames
         c = coords{i};
-        n = size(c,1);
-        for j = 1:n % loop over points in frame
-            xinds = round(c(j,1)) + (-radius:radius);
-            yinds = round(c(j,2)) + (-radius:radius);
-            [xinds, yinds] = meshgrid(xinds, yinds);
-            for k = 1:numel(xinds) % loop over assembled points
-                if (xinds(k) <= width && xinds(k) >0 ...
-                        && yinds(k) <= height && yinds(k) > 0)
-                    Iall(yinds(k), xinds(k), i) = NaN;
-                end
-            end
-        end
+        if isempty(c), continue, end
+        xinds = round(c(:,1)) + ox;   % n points x (2*radius+1)^2 offsets
+        yinds = round(c(:,2)) + oy;
+        ok = xinds <= width & xinds > 0 & yinds <= height & yinds > 0;
+        frame = Iall(:,:,i);
+        frame(sub2ind([height, width], yinds(ok), xinds(ok))) = NaN;
+        Iall(:,:,i) = frame;
     end
 
 
