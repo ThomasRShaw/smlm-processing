@@ -84,8 +84,29 @@ handles.f_of_movies_axes = ax;
 handles.output = handles.cullspec;
 handles.selectedrow = 0;
 
+% Layout: the .fig mixes units ('characters' scale with the font and the
+% Windows display scaling, the table is in inches), so controls overlapped on
+% some screens. Lay everything out in pixels here, and again whenever the
+% (now resizable) window changes size.
+handles.hint_text = uicontrol(hObject, 'Style', 'text', 'HorizontalAlignment', 'left', ...
+    'FontSize', get(handles.text2, 'FontSize'), 'Tag', 'hint_text', ...
+    'String', 'Click a row to show that field''s histogram (blue lines: cull limits) and its average per movie.');
+set(hObject, 'Units', 'pixels', 'Resize', 'on');
+pos = get(hObject, 'Position');
+scr = get(0, 'ScreenSize');
+w = 660; h = min(820, scr(4) - 100);
+set(hObject, 'Position', [max(1, pos(1) - (w - pos(3))/2), max(40, pos(2) + pos(4) - h), w, h]);
+guidata(hObject, handles);
+layout_controls(handles);
+set(hObject, 'SizeChangedFcn', @(f, ~) layout_controls(guidata(f)));
+
 % Update handles structure
 guidata(hObject, handles);
+
+% show the first row's plots right away
+if handles.hasdata && ~isempty(handles.cullspec)
+    table_CellSelectionCallback(handles.table, struct('Indices', [1 1]), handles);
+end
 
 % --- Outputs from this function are returned to the command line.
 function varargout = cullspec_gui_OutputFcn(hObject, eventdata, handles)
@@ -99,6 +120,46 @@ if nargout > 0
 end
 
 %%%%%%%%%%%%%%%%%%%%%%%% My functions
+function layout_controls(handles)
+% place all controls in pixels for the current window size
+f = handles.figure1;
+set(f, 'Units', 'pixels');
+p = get(f, 'Position'); W = max(p(3), 460); H = max(p(4), 520);
+s = get(0, 'ScreenPixelsPerInch')/96;            % Windows display scaling
+m = round(10*s); bw = round(130*s); eh = round(24*s); th_txt = round(18*s);
+ctrls = [handles.table, handles.addrow_button, handles.removerow_button, handles.text2, ...
+    handles.firstmovie_edit, handles.text3, handles.lastmovie_edit, handles.return_button, ...
+    handles.plotpanel, handles.hint_text];
+set(ctrls, 'Units', 'pixels');
+
+% table: as tall as its rows (up to 40% of the window), columns fill the width
+top = H - m;
+nrow = max(size(get(handles.table, 'Data'), 1), 1);
+th = min(round(0.4*H), round((24 + 22*nrow)*s) + 4);
+tw = W - 3*m - bw;
+set(handles.table, 'Position', [m, top - th, tw, th]);
+fw = round(80*s); cw = round(150*s);
+rest = max(round(55*s), floor((tw - round(45*s) - fw - cw)/2)); % 45: row numbers + scroll bar
+set(handles.table, 'ColumnWidth', {fw, cw, rest, rest});
+
+% buttons and movie range to the right of the table
+x = W - m - bw;
+set(handles.addrow_button, 'Position', [x, top - round(28*s), bw, round(28*s)]);
+set(handles.removerow_button, 'Position', [x, top - round(62*s), bw, round(28*s)]);
+set(handles.text2, 'Position', [x, top - round(92*s), bw, th_txt], 'HorizontalAlignment', 'left');
+ew = round(44*s);
+set(handles.firstmovie_edit, 'Position', [x, top - round(120*s), ew, eh]);
+set(handles.text3, 'Position', [x + ew, top - round(118*s), bw - 2*ew, th_txt], 'HorizontalAlignment', 'center');
+set(handles.lastmovie_edit, 'Position', [x + bw - ew, top - round(120*s), ew, eh]);
+
+% hint, plots and Return button below
+y = top - th - m;
+set(handles.hint_text, 'Position', [m, y - 2*th_txt, W - 2*m, 2*th_txt]);
+rh = round(36*s); rw = round(220*s);
+set(handles.return_button, 'Position', [(W - rw)/2, m, rw, rh]);
+pb = m + rh + m;
+set(handles.plotpanel, 'Position', [m, pb, W - 2*m, max(round(100*s), y - 2*th_txt - m - pb)]);
+
 function setup_table(handles)
 cs = handles.cullspec;
 t = handles.table; %handle for this table
@@ -204,6 +265,7 @@ newcs = struct('field', newrow, 'culltype', 'absolute', ...
 handles.cullspec(end + 1) = newcs;
 guidata(hObject, handles);
 setup_table(handles);
+layout_controls(handles); % table height follows the number of rows
 
 function removerow_button_Callback(hObject, eventdata, handles)
 t = handles.table;
@@ -219,6 +281,7 @@ end
 guidata(hObject, handles);
 
 setup_table(handles);
+layout_controls(handles); % table height follows the number of rows
 
 
 function table_CellSelectionCallback(hObject, eventdata, handles)
@@ -267,9 +330,14 @@ if isfield(handles.data, fieldname)
         plot(h, [u u], ylim(h), 'b');
     end
     xlabel(h, 'field value');
+    title(h, sprintf('%s  (cull type: %s; movies %d-%d)', fieldname, cs.culltype, ...
+        handles.movies(1), handles.movies(end)), 'Interpreter', 'none');
 
     % Show average values for each movie
     plot(ht, [handles.alldata(:).(fieldname)], 'Marker', '.', 'MarkerSize', 15);
+    nm = numel(handles.alldata);
+    set(ht, 'XLim', [0.5, nm + 0.5]);
+    if nm <= 30, set(ht, 'XTick', 1:nm); end % whole movie numbers
     xlabel(ht, 'Movie Number');
     title(ht, 'Movie-averaged field value');
 else % not a field of the data, clear the axes
