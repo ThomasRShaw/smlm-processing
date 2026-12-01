@@ -114,6 +114,8 @@ if ischar(folders) || isstring(folders)
     end
 end
 folders = cellfun(@char, cellstr(folders), 'UniformOutput', false);
+% remove quotes around paths (as written by Windows "Copy as path")
+folders = regexprep(strtrim(folders), '^"(.*)"$', '$1');
 end
 
 function check_movies(specs)

@@ -25,8 +25,10 @@ if [ ! -f "$LIST" ]; then echo "usage: sbatch --array=1-N greatlakes_fit.sbatch 
 # src folder of a smlm-processing checkout (e.g. to test changes)
 CODE="${STORM_CODE:-/nfs/turbo/lsa-sveatch/group/global mfiles}"
 
-# the folder for this array task (tolerates Windows line endings in the list)
-FOLDER=$(tr -d '\r' < "$LIST" | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' | sed -n "${SLURM_ARRAY_TASK_ID:-1}p")
+# the folder for this array task (tolerates Windows line endings, and quotes
+# around the path as written by Windows "Copy as path")
+FOLDER=$(tr -d '\r' < "$LIST" | grep -v '^[[:space:]]*#' | grep -v '^[[:space:]]*$' \
+    | sed -n "${SLURM_ARRAY_TASK_ID:-1}p" | sed -e 's/^[[:space:]]*//' -e 's/[[:space:]]*$//' -e 's/^"//' -e 's/"$//')
 if [ -z "$FOLDER" ]; then echo "no folder for array task ${SLURM_ARRAY_TASK_ID} in $LIST" >&2; exit 1; fi
 echo "task ${SLURM_ARRAY_TASK_ID:-1}: $FOLDER  (code: $CODE)"
 nvidia-smi --query-gpu=name,driver_version --format=csv,noheader
