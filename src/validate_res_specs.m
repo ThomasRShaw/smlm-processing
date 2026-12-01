@@ -19,6 +19,7 @@ function res_specs = update_res_specs(res_specs)
 % UPDATE_res_specs update the res_specs struct to the current version
 %   0 -> 0.1: fill in missing settings from defaults
 %   0.1 -> 0.2: add options for the published method (lsf_*, spacewin)
+%   0.2 -> 0.3: add options for 3D channels (lsf3d_*)
 % Settings already in res_specs are kept; missing ones come from
 % resolution_default.
 fprintf('input res_specs was version %g. updating now\n', res_specs.version);
@@ -35,4 +36,4 @@ for i = 1:numel(fs)
     end
 end
 
-res_specs.version = 0.2;
+res_specs.version = 0.3;

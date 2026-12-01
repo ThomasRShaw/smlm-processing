@@ -671,13 +671,13 @@ data = final.data;
 if ~isfield(handles.record, 'res_specs') || isempty(handles.record.res_specs)
     handles.record.res_specs = resolution_default('nm');
 else
-    res_specs_version = 0.2;
+    res_specs_version = 0.3;
     handles.record.res_specs = validate_res_specs(handles.record.res_specs, res_specs_version);
 end
 
-% 2D channels use the published method, which needs a region of interest:
+% the published method (2D, and its 3D extension) needs a region of interest:
 % draw it the first time, then offer to reuse it
-if any(ismember({handles.record.SPspecs.fit_method}, {'gaussianPSF', 'multiemitter'}))
+if any(ismember({handles.record.SPspecs.fit_method}, {'gaussianPSF', 'multiemitter', 'spline'}))
     [handles.record.res_specs.spacewin, ok] = get_resolution_spacewin(...
         handles.record.res_specs.spacewin, data);
     if ~ok
@@ -702,10 +702,17 @@ for i=1:length(data)
                 rethrow(ME);
             end
             st = [st 'chan' num2str(i) '=' num2str(res{i}, 2) final.units '. '];
-        case 'spline'
-             [res{i} info{i}] = calc_resolution_crosspairs_3D(data{i}, record, options);
-             st = [st 'sxy=' num2str(res{i}(1), 2) final.units ', ' ...
-                 'sz=' num2str(res{i}(2), 2) final.units];
+        case 'spline' % 3D: published method extended to z
+            try
+                [res{i}, info{i}] = calc_resolution_lsf_3d(data{i}, record, options);
+            catch ME
+                handles.resolution_text.String = 'Resolution failed (see error).';
+                guidata(hObject, handles);
+                errordlg(ME.message, 'Resolution', 'modal');
+                rethrow(ME);
+            end
+            st = [st 'sxy=' num2str(res{i}(1), 2) final.units ', ' ...
+                'sz=' num2str(res{i}(2), 2) final.units '. '];
     end
 end
 

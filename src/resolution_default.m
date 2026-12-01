@@ -41,7 +41,13 @@ options.lsf_SigmaStartpoint = 10*fac; % starting guess for the fit
 options.lsf_TEdgeMethod = 'actual';   % 'actual' or 'unif' time edge correction
 options.lsf_show_plot = true;         % plot resolution vs. tau
 options.spacewin = [];                % region of interest, drawn with spacewin_gui
-options.version = 0.2;
+
+% 3D (spline) channels: the published method extended to z (calc_resolution_lsf_3d);
+% also uses the lsf_* options above
+options.lsf3d_zcut = 100*fac;         % xy resolution: only pairs with |dz| below this
+options.lsf3d_xycut = 60*fac;         % z resolution: only pairs closer than this laterally
+options.lsf3d_zfit = 200*fac;         % z resolution: fit |dz| up to this
+options.version = 0.3;
 
 
 end

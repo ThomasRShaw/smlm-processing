@@ -54,7 +54,7 @@ end
 
 handles.specs = varargin{1};
 
-specs_version = 0.2;
+specs_version = 0.3;
 % Fill in missing values from default
 handles.specs = validate_res_specs(handles.specs, specs_version);
 
@@ -102,9 +102,14 @@ set(handles.lsf_Bootstrap_checkbox, 'value', s.lsf_Bootstrap)
 set(handles.lsf_show_plot_checkbox, 'value', s.lsf_show_plot)
 update_spacewin_text(handles, s);
 
+% 3D channels (calc_resolution_lsf_3d)
+set(handles.lsf3d_zcut_edit, 'String', num2str(s.lsf3d_zcut));
+set(handles.lsf3d_xycut_edit, 'String', num2str(s.lsf3d_xycut));
+set(handles.lsf3d_zfit_edit, 'String', num2str(s.lsf3d_zfit));
+
 function update_spacewin_text(handles, s)
 if isempty(s.spacewin)
-    str = 'Region of interest: none (draw when calculating)';
+    str = 'Region of interest: none yet';
     set(handles.clear_spacewin_button, 'Enable', 'off');
 else
     str = 'Region of interest: saved';
@@ -160,6 +165,11 @@ s.lsf_TEdgeMethod = tedge_options{get(handles.lsf_TEdgeMethod_menu, 'value')};
 s.lsf_Bootstrap = logical(get(handles.lsf_Bootstrap_checkbox, 'value'));
 s.lsf_show_plot = logical(get(handles.lsf_show_plot_checkbox, 'value'));
 % s.spacewin is kept (or cleared by the "Forget saved region" button)
+
+% 3D channels
+s.lsf3d_zcut = positive_number(handles.lsf3d_zcut_edit, s.lsf3d_zcut, false);
+s.lsf3d_xycut = positive_number(handles.lsf3d_xycut_edit, s.lsf3d_xycut, false);
+s.lsf3d_zfit = positive_number(handles.lsf3d_zfit_edit, s.lsf3d_zfit, false);
 
 specs = s;
 
