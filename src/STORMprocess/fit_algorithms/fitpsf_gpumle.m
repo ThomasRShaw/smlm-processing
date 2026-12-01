@@ -1,7 +1,12 @@
 function [ data ] = fitpsf_gpumle(psfstack, bgstack, fittype, specs)
     psf = specs.PSFwidth;
     dL = specs.r_centroid;
+    % Newton iterations: the "Number of iterations" setting (was fixed at 10,
+    % which is also the default, so the setting had no effect)
     iters = 10;
+    if isfield(specs, 'mle_iters') && ~isempty(specs.mle_iters)
+        iters = specs.mle_iters;
+    end
     
     n = size(psfstack,3);
     if ~(size(psfstack) == size(bgstack)),
