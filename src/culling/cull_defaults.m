@@ -13,6 +13,16 @@ switch fit_type
             'errorx', 'quantile', .00, .95 ;
             'errory', 'quantile', .00, .95 ;
             'LL', 'permoviequantile', .05, 1 };
+    case 'multiemitter'
+        % as gaussianPSF, but no xroi/yroi culling: with several emitters in a
+        % fitting region, correctly separated neighbours lie far from the
+        % region centre (see cullspecs_for_fit_method)
+        cullspeccell = {...
+            'I', 'permoviequantile', .05, .95 ;
+            'd', 'quantile', .05, .95 ;
+            'errorx', 'quantile', .00, .95 ;
+            'errory', 'quantile', .00, .95 ;
+            'LL', 'permoviequantile', .05, 1 };
     case 'spline'
         cullspeccell = {... % cell array of cullspecs: field, culltype, min, max
             'xroi', 'absolute', -2, 2 ;
