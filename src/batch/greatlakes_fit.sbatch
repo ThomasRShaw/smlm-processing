@@ -10,7 +10,7 @@
 # (L:\  ->  /nfs/turbo/lsa-sveatch/group/). Lines starting with # are ignored.
 #
 #SBATCH --job-name=storm-fit
-#SBATCH --account=CHANGE_ME
+#SBATCH --account=sveatch0
 #SBATCH --partition=spgpu
 #SBATCH --gpus=1
 #SBATCH --cpus-per-task=4

@@ -39,11 +39,11 @@ on Windows.
 Log in with `ssh <uniqname>@greatlakes.arc-ts.umich.edu`, `cd` to the folder
 that has the list (job logs are written there), then run:
 
-    bash "/nfs/turbo/lsa-sveatch/group/global mfiles/STORManalysis/batch/submit_fits.sh" folders.txt --account=<your Slurm account>
+    bash "/nfs/turbo/lsa-sveatch/group/global mfiles/STORManalysis/batch/submit_fits.sh" folders.txt
 
-`my_accounts` lists your Slurm accounts. To avoid typing `--account` every
-time, edit the `#SBATCH --account=CHANGE_ME` line of a copy of
-`greatlakes_fit.sbatch`.
+Jobs are charged to the lab's Slurm account, `sveatch0`. To use a different
+account, add it at the end, for example `--account=otheraccount`;
+`my_accounts` lists yours.
 
 Useful commands:
 
