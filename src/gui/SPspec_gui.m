@@ -52,6 +52,9 @@ if numel(varargin) > 0
     handles.specs = varargin{1};
 end
 handles.specs = mfa_specs_default(handles.specs); % multi-emitter settings for older specs
+if ~isfield(handles.specs, 'use_parallel')        % older specs: fit without a parallel pool
+    [handles.specs.use_parallel] = deal(false);
+end
 
 handles.nchan = numel(handles.specs);
 handles.channel = 1;
@@ -179,6 +182,15 @@ set(handles.r_maxgroup_edit, 'String', num2str(s.r_maxgroup));
 
 set(handles.nmax_edit, 'String', num2str(s.nmax/1000));
 set(handles.mle_iters_edit, 'String', num2str(s.mle_iters));
+
+% parallel pool: used by gaussianPSF/spline fitting only
+use_par = isfield(s, 'use_parallel') && ~isempty(s.use_parallel) && s.use_parallel;
+set(handles.use_parallel_checkbox, 'Value', use_par);
+if strcmp(s.fit_method, 'multiemitter')
+    set(handles.use_parallel_checkbox, 'Enable', 'off');
+else
+    set(handles.use_parallel_checkbox, 'Enable', 'on');
+end
 
 function setup_table(handles)
 
@@ -387,6 +399,12 @@ function bg_method_menu_Callback(hObject, ~, handles)
 vals = get(hObject, 'String');
 val = vals{get(hObject, 'Value')};
 handles.specs(handles.channel).bg_method = val;
+guidata(hObject, handles);
+
+function use_parallel_checkbox_Callback(hObject, ~, handles)
+% fit on parallel pool workers (FitQueue, segment). Off by default: on most
+% computers it is slower, and starting a pool takes ~40 s.
+handles.specs(handles.channel).use_parallel = logical(get(hObject, 'Value'));
 guidata(hObject, handles);
 
 function fitsigma_checkbox_Callback(hObject, ~, handles)
