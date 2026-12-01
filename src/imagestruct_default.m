@@ -1,14 +1,15 @@
 function is = imagestruct_default(fname)
 
-if ischar(fname)
-    dentry = dir(fname);
+if ischar(fname) || isstring(fname)
+    % the full path is saved; lab_path finds it again on other computers
+    dentry = dir(lab_path(char(fname)));
     if ~isempty(dentry)
         fullname = fullfile(dentry.folder, dentry.name);
         ds = load(fullname);
         is.data_fname = fullname; %which(fname);
         fprintf('Using absolute path: %s\n', is.data_fname);
     else
-        error('imagestruct_default: Can''t find file %d', fname);
+        error('imagestruct_default: Can''t find file %s', char(fname));
     end
     is.data = [];
 else

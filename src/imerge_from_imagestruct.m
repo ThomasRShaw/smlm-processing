@@ -16,7 +16,7 @@ function [Imerge, If, ir] = imerge_from_imagestruct(istruct, varargin)
 if isfield(istruct, 'data') && ~isempty(istruct.data)
     ds = istruct.data;
 elseif isfield(istruct, 'data_fname') && ~isempty(istruct.data_fname)
-    ds = load(istruct.data_fname);
+    ds = load(lab_path(istruct.data_fname));
 else
     error('imerge_from_imagestruct: no data or data_fname');
 end

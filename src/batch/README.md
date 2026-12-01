@@ -19,20 +19,23 @@ lab computer.
    so on. For `'multiemitter'`, use "Measure PSF width" to set PSF sigma.
 3. Click "Save". Don't click "Do fits".
 
-Movie names in the record must be the plain names coriolis_gui uses
-(`movie1.tif`), not full Windows paths.
-
 ## 2. Make a list of folders
 
-Write a text file with one dataset folder per line, as Great Lakes paths. `L:\`
-on the lab computers is `/nfs/turbo/lsa-sveatch/group/` on Great Lakes:
+Write a text file with one dataset folder per line:
 
     # folders.txt
     /nfs/turbo/lsa-sveatch/group/data/Adam/060922_MPAct_GG_JSP/Sample 2/roi1(1uMJsp)
-    /nfs/turbo/lsa-sveatch/group/data/Adam/060922_MPAct_GG_JSP/Sample 2/roi2
+    L:\data\Adam\060922_MPAct_GG_JSP\Sample 2\roi2
 
-Blank lines and lines starting with `#` are ignored. The file can be written
-on Windows.
+Paths can be written as any lab computer sees them: `L:\...` or `X:\group\...`
+on Windows (any drive letter), or `/lipid/group/...` or
+`/nfs/turbo/lsa-sveatch/group/...` on Linux. On Great Lakes they are found
+under `/nfs/turbo/lsa-sveatch/group/`; see `lab_path`. Paths saved inside
+records, such as movies, the z calibration and the dual-view transform, are
+found the same way.
+
+Blank lines and lines starting with `#` are ignored. Quotes around a path are
+removed, and the file can be written on Windows.
 
 ## 3. Submit (Great Lakes login node)
 

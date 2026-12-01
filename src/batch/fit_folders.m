@@ -39,7 +39,7 @@ for i = 1:numel(folders)
     fprintf('\n=== [%d/%d] %s\n', i, numel(folders), f);
     t0 = tic;
     try
-        cd(f);
+        cd(lab_path(f)); % folder lists may use another computer's paths
         if ~exist('record.mat', 'file')
             error('fit_folders:noRecord', 'no record.mat in this folder (set up fitting in coriolis_gui and save)');
         end
@@ -123,10 +123,8 @@ function check_movies(specs)
 for c = 1:numel(specs)
     for k = 1:numel(specs(c).movie_fnames)
         m = specs(c).movie_fnames{k};
-        if ~exist(m, 'file')
-            error('fit_folders:noMovie', ['movie %s (channel %d) not found. Movie names in ' ...
-                'record.mat must be relative to the dataset folder (as set up in coriolis_gui), ' ...
-                'not e.g. Windows paths like L:\\...'], m, c);
+        if ~exist(lab_path(m), 'file')   % full paths from other computers are translated
+            error('fit_folders:noMovie', 'movie %s (channel %d) not found in this dataset folder.', m, c);
         end
     end
 end

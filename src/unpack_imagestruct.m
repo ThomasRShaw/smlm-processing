@@ -26,7 +26,7 @@ ii = 0;
 if ~isempty(is.data)
     data = is.data;
 else
-    data = load(is.data_fname);
+    data = load(lab_path(is.data_fname));
 end
 
 % figure out how long movies are, and how many
@@ -38,8 +38,9 @@ nframes = numel(data.data{1});
 if isfield(is, 'record_fname')
     record_fname = is.record_fname;
 else
-    [filepath, name, ex] = fileparts(is.data_fname);
-    record_fname = [filepath '/record.mat'];
+    % (data_fname may have been saved on another computer: see lab_path)
+    [filepath, name, ex] = fileparts(lab_path(is.data_fname));
+    record_fname = fullfile(filepath, 'record.mat');
 end
 
 if strcmp(record_fname, 'UseDefaultTiming')
@@ -53,7 +54,7 @@ if strcmp(record_fname, 'UseDefaultTiming')
 else
     % Otherwise assemble timing data from the metadata that is
     % loaded into record
-    record = load(record_fname, 'metadata');
+    record = load(lab_path(record_fname), 'metadata');
     
     mdata = record.metadata;
     frame_time = record.metadata.frame_time;
@@ -85,7 +86,7 @@ for channel=1:numel(data.data)
     % default fields
     fields = {'x', 'y', 't'};
     if isfield(d,'z')
-        fields = {fields, 'z'};
+        fields = [fields, {'z'}];
     end
     if iscell(which)
         fields = which;
@@ -95,9 +96,8 @@ for channel=1:numel(data.data)
                 fields = [{'t'}; fieldnames(d)];
         end
     end
-    
-    fields
-    % deal with windows.  
+
+    % deal with windows.
     %   If no window or mask, return everything.
     %   If window and mask, ignore mask and return a warning
     %   If only a mask, use the mask.

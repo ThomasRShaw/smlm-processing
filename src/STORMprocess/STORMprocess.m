@@ -1,6 +1,10 @@
 function [data,bginfo,metadata] = STORMprocess(all_specs)
 all_specs = check_specs(all_specs);
 all_specs = mfa_specs_default(all_specs); % multi-emitter settings for older specs
+% movie names saved as full paths on another computer: see lab_path
+for ichan = 1:numel(all_specs)
+    all_specs(ichan).movie_fnames = cellfun(@lab_path, all_specs(ichan).movie_fnames, 'UniformOutput', false);
+end
 
 % There's a specs for each channel
 nchan = numel(all_specs);

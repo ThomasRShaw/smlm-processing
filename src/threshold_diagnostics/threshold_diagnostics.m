@@ -165,7 +165,7 @@ fname = handles.fnames{movie_ind};
 set(handles.loaded_fname_text, 'String', ['Loading: ', fname]);
 drawnow();
 
-Iall = readTiffFast(fname);
+Iall = readTiffFast(lab_path(fname)); % see lab_path
 
 % Crop to one channel
 crop_type = get(handles.channel_popup, 'Value');
