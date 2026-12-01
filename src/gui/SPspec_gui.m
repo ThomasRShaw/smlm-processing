@@ -52,6 +52,9 @@ if numel(varargin) > 0
     handles.specs = varargin{1};
 end
 handles.specs = mfa_specs_default(handles.specs); % multi-emitter settings for older specs
+if ~isfield(handles.specs, 'use_parallel')        % older specs: fit without a parallel pool
+    [handles.specs.use_parallel] = deal(false);
+end
 
 handles.nchan = numel(handles.specs);
 handles.channel = 1;
@@ -102,44 +105,17 @@ fit_types = {'gaussianPSF', 'spline', 'multiemitter'};
 set(handles.fit_type_menu, 'String', fit_types);
 set(handles.fit_type_menu, 'Value', find(strcmp(fit_types, s.fit_method)));
 
-% multi-emitter settings: shown for every method, editable only for 'multiemitter'
 mfa_fields = {'mfa_nmax', 'mfa_pvalue', 'mfa_minI', 'mfa_minsep', 'mfa_thresh'};
 for k = 1:numel(mfa_fields)
-    h = handles.([mfa_fields{k} '_edit']);
-    set(h, 'String', num2str(s.(mfa_fields{k})));
-    if strcmp(s.fit_method, 'multiemitter')
-        set(h, 'Enable', 'on', 'BackgroundColor', [1 1 1], 'ForegroundColor', [0 0 0]);
-    else
-        set(h, 'Enable', 'inactive', 'BackgroundColor', .9*[1 1 1], 'ForegroundColor', .5*[1 1 1]);
-    end
-end
-
-switch s.fit_method
-    case {'gaussianPSF', 'multiemitter'}
-        handles.spline_calibration_button.Enable = 'inactive';
-        handles.spline_calibration_button.ForegroundColor = .5*[1 1 1];
-        handles.r_mingroup_edit.Enable = 'inactive';
-        handles.r_mingroup_edit.BackgroundColor = .9*[1 1 1];
-        handles.r_mingroup_edit.ForegroundColor = .5*[1 1 1];
-        handles.r_maxgroup_edit.Enable = 'inactive';
-        handles.r_maxgroup_edit.BackgroundColor = .9*[1 1 1];
-        handles.r_maxgroup_edit.ForegroundColor = .5*[1 1 1];
-        
-    case 'spline'
-        handles.spline_calibration_button.Enable = 'on';
-        handles.spline_calibration_button.ForegroundColor = [0 0 0];
-        handles.r_mingroup_edit.Enable = 'on';
-        handles.r_mingroup_edit.BackgroundColor = [1 1 1];
-        handles.r_mingroup_edit.ForegroundColor = [0 0 0];
-        handles.r_maxgroup_edit.Enable = 'on';
-        handles.r_maxgroup_edit.BackgroundColor = [1 1 1];
-        handles.r_maxgroup_edit.ForegroundColor = [0 0 0];
+    set(handles.([mfa_fields{k} '_edit']), 'String', num2str(s.(mfa_fields{k})));
 end
 
 
 if ~isempty(s.spline_calibration_fname)
     [~, cfile] = fileparts(s.spline_calibration_fname);
     handles.spline_calib_file_text.String = cfile;
+else
+    handles.spline_calib_file_text.String = ''; % (showed the placeholder "Static Text")
 end
 
 
@@ -179,6 +155,61 @@ set(handles.r_maxgroup_edit, 'String', num2str(s.r_maxgroup));
 
 set(handles.nmax_edit, 'String', num2str(s.nmax/1000));
 set(handles.mle_iters_edit, 'String', num2str(s.mle_iters));
+
+set(handles.fitsigma_checkbox, 'Value', s.fitsigma); % (was never shown: the box always looked ticked)
+use_par = isfield(s, 'use_parallel') && ~isempty(s.use_parallel) && s.use_parallel;
+set(handles.use_parallel_checkbox, 'Value', use_par);
+
+% grey out what the chosen fit method does not use
+show_used_settings(handles, s.fit_method);
+
+function show_used_settings(handles, fit_method)
+% Which settings each fit method reads (checked in STORMprocess, segment,
+% segment_mfa, FitQueue, fitpsf_gpumle, fitpsf_gpuspline, fitpsf_gpumfa):
+%   G = gaussianPSF, S = spline, M = multiemitter
+%   control(s)                                        G S M
+used = {
+    {'thresh_edit', 'text5'},                         [1 1 0]  % M: mfa_thresh
+    {'bg_type_menu', 'text18'},                       [1 1 0]
+    {'bg_method_menu', 'text19'},                     [1 1 0]
+    {'thresh_diag_button'},                           [1 1 0]  % diagnoses the G/S detection
+    {'PSFwidth_edit', 'text11'},                      [1 0 1]  % G: start value if fitting sigma; M: fixed width
+    {'fitsigma_checkbox'},                            [1 0 0]
+    {'r_centroid_edit', 'text12'},                    [1 1 1]  % M: region is 2*r_centroid+1 px
+    {'r_neighbor_edit', 'text13'},                    [1 1 0]  % M keeps neighbours
+    {'r_mingroup_edit', 'text23'},                    [0 1 0]
+    {'r_maxgroup_edit', 'text24'},                    [0 1 0]
+    {'spline_calibration_button'},                    [0 1 0]
+    {'mle_iters_edit', 'text20'},                     [1 1 0]  % M: own setting mfa_iters
+    {'nmax_edit', 'text21', 'text22'},                [1 1 0]  % M: fits all regions at once
+    {'use_parallel_checkbox'},                        [1 1 0]
+    {'mfa_nmax_edit', 'mfa_nmax_text'},               [0 0 1]
+    {'mfa_pvalue_edit', 'mfa_pvalue_text'},           [0 0 1]
+    {'mfa_minI_edit', 'mfa_minI_text'},               [0 0 1]
+    {'mfa_minsep_edit', 'mfa_minsep_text'},           [0 0 1]
+    {'mfa_thresh_edit', 'mfa_thresh_text'},           [0 0 1]
+    {'mfa_measure_width_button'},                     [0 0 1]
+};
+col = find(strcmp(fit_method, {'gaussianPSF', 'spline', 'multiemitter'}), 1);
+if isempty(col), return, end
+for k = 1:size(used, 1)
+    on = used{k, 2}(col);
+    for t = used{k, 1}
+        if ~isfield(handles, t{1}), continue, end
+        h = handles.(t{1});
+        switch get(h, 'Style')
+            case 'text'   % label: grey text
+                set(h, 'ForegroundColor', [0 0 0] + 0.55*~on);
+            case 'edit'   % keeps showing its value, but can't be edited
+                states = {'inactive', 'on'};
+                set(h, 'Enable', states{on + 1}, ...
+                    'BackgroundColor', [1 1 1] - 0.1*~on, 'ForegroundColor', [0 0 0] + 0.5*~on);
+            otherwise     % menus, checkboxes, buttons
+                states = {'off', 'on'};
+                set(h, 'Enable', states{on + 1});
+        end
+    end
+end
 
 function setup_table(handles)
 
@@ -387,6 +418,12 @@ function bg_method_menu_Callback(hObject, ~, handles)
 vals = get(hObject, 'String');
 val = vals{get(hObject, 'Value')};
 handles.specs(handles.channel).bg_method = val;
+guidata(hObject, handles);
+
+function use_parallel_checkbox_Callback(hObject, ~, handles)
+% fit on parallel pool workers (FitQueue, segment). Off by default: on most
+% computers it is slower, and starting a pool takes ~40 s.
+handles.specs(handles.channel).use_parallel = logical(get(hObject, 'Value'));
 guidata(hObject, handles);
 
 function fitsigma_checkbox_Callback(hObject, ~, handles)

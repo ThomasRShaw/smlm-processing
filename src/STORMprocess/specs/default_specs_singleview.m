@@ -44,6 +44,9 @@ specs.camera_specs = cameraspec_default();
 % settings for fit_method = 'multiemitter' (see mfa_specs_default)
 specs = mfa_specs_default(specs);
 
+% fit on parallel pool workers (gaussianPSF/spline only); usually slower
+specs.use_parallel = false;
+
 if nargin / 2 ~= round(nargin/2)
     error('default_specs_singleview: args need to come in pairs!!');
 end
