@@ -8,6 +8,25 @@ if nargin >= 3
     mdata = record.metadata;
 end
 
+% downsample if desired: keep at most points_per_frame random localizations in
+% each frame, for finding the drift only (as in compute_drift_meanshift_2D;
+% the drift is then applied to all localizations)
+if isfield(specs, 'downsample_flag') && specs.downsample_flag
+    for i = 1:numel(data)
+        [data(i).x, inds] = datasample(data(i).x, min(specs.points_per_frame, numel(data(i).x)), 'Replace', false);
+        data(i).y = data(i).y(inds);
+        data(i).z = data(i).z(inds);
+    end
+end
+
+% compare each time block only with the next local_tbin_width blocks if desired
+% (default off, as in compute_drift_meanshift_2D, so older records behave as before)
+if isfield(specs, 'local_tbins_flag') && specs.local_tbins_flag
+    local_tbin_width = specs.local_tbin_width;
+else
+    local_tbin_width = Inf;
+end
+
 % Get parameters
 nframes = numel(data);
 nTimeBin = round(specs.npoints_for_alignment);
@@ -96,7 +115,9 @@ delta_narrow = loc_prec*specs.delta_narrow_ratio;
 mean_nframeson = (ntruepairs_broad/2)/length(x1) + 1; % relevant to the error calculation, too
 corr_time = min(20*mean_nframeson, binwidth/2);
 
-parfor i = 1:nTimeBin - 1
+% (an ordinary loop: a parallel pool costs ~40 s to start and the pairwise
+% fits are fast; the 2D routine made the same change)
+for i = 1:nTimeBin - 1
     refdata  = getnthdata(i);
     
     npoints(i) = numel([refdata.x]);
@@ -112,7 +133,7 @@ parfor i = 1:nTimeBin - 1
     ntruepairs_z_temp = zeros(nTimeBin, 1); nfalsepairs_z_temp = zeros(nTimeBin, 1);
     loc_error_temp = zeros(nTimeBin, 1); loc_error_z_temp = zeros(nTimeBin, 1);
     iter_toconverge_temp = zeros(nTimeBin, 1);
-    for j = i+1:nTimeBin
+    for j = i+1:min(nTimeBin, i + local_tbin_width)
         xoffset = -xshift_temp(j-1);
         yoffset = -yshift_temp(j-1);
         zoffset = -zshift_temp(j-1);
@@ -200,7 +221,9 @@ R = zeros(nelements, 3);
 w = zeros(nelements, 1);
 count = 1;
 for i=1:nTimeBin-1
-    for j=i+1:nTimeBin
+    % only the pairs of time blocks that were compared (unused rows keep
+    % zero weight, so they do not pull the drift towards zero)
+    for j=i+1:min(nTimeBin, i + local_tbin_width)
         A(count, i) = -1;
         A(count, j) = 1;
         R(count, 1) = xshift(i,j);
