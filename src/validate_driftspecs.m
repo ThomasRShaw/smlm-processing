@@ -50,6 +50,31 @@ elseif driftspecs.version < 0.2
         end
     end
     driftspecs.version = 0.2;
+elseif driftspecs.version < 0.3
+    % 0.2 -> 0.3: z jump options (find_z_jumps); off, as before
+    z = zjump_defaults(driftspecs);
+    fs = fieldnames(z);
+    for i = 1:numel(fs)
+        if ~isfield(driftspecs, fs{i})
+            driftspecs.(fs{i}) = z.(fs{i});
+        end
+    end
+    driftspecs.version = 0.3;
 else
     error('No update defined from driftspecs version %g', driftspecs.version)
 end
+
+function z = zjump_defaults(driftspecs)
+% z jump options added in version 0.3 (see find_z_jumps)
+fac = 1;
+if isfield(driftspecs, 'units')
+    switch driftspecs.units
+        case 'um', fac = 1e-3;
+        case {'px', 'pix', 'pixel', 'pixels'}, fac = 1/160;
+    end
+end
+z.zjump_detect = 0;          % 1 = find z jumps in the data (if no notification file)
+z.zjump_min = 30*fac;        % smallest jump
+z.zjump_direction = 'opposite'; % 'opposite' (to the drift), 'up', 'down', 'either'
+z.zjump_exclude = 15;        % frames left out on each side of a jump
+z.zjump_bin_frames = 0;      % time bin length for the jump search (frames; 0 = automatic)

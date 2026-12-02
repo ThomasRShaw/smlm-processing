@@ -66,6 +66,14 @@ options.local_tbin_width = 10;  % how many time blocks ahead each block is compa
 options.downsample_flag = 0;    % 1 = randomly downsample localizations in each frame
 options.points_per_frame = 100; % localizations kept per frame when downsampling
 
-options.version = 0.2;
+% z jumps, e.g. from focus hardware (see find_z_jumps; used when there is no
+% notification file)
+options.zjump_detect = 0;
+options.zjump_min = 30*fac;
+options.zjump_direction = 'opposite';
+options.zjump_exclude = 15;
+options.zjump_bin_frames = 0; % 0 = automatic
+
+options.version = 0.3;
 
 
