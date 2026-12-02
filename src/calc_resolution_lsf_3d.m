@@ -104,12 +104,13 @@ info.code = which('spacetime_resolution');
 
 if o.lsf_show_plot
     tc = info.taubincenters(1:end-1);
-    figure;
-    errorbar(tc, xy.s, xy.ds, 'o-', 'MarkerFaceColor', 'auto'); hold on
-    errorbar(tc, zz.s, zz.ds, 's-', 'MarkerFaceColor', 'auto');
-    set(gca, 'XScale', 'log'); xlabel('\tau (s)'); ylabel(sprintf('resolution estimate (%s)', o.units));
-    legend(sprintf('xy (|dz| < %g)', o.lsf3d_zcut), sprintf('z (r_{xy} < %g)', o.lsf3d_xycut), 'Location', 'best');
-    title(sprintf('Average resolution: xy %.1f \\pm %.1f, z %.1f \\pm %.1f %s', xy.S, xy.dS, zz.S, zz.dS, o.units));
+    % own figure and axes, so nothing is drawn into a GUI window (coriolis)
+    ax = axes(figure('Name', 'Resolution (3D)'));
+    errorbar(ax, tc, xy.s, xy.ds, 'o-', 'MarkerFaceColor', 'auto'); hold(ax, 'on')
+    errorbar(ax, tc, zz.s, zz.ds, 's-', 'MarkerFaceColor', 'auto');
+    set(ax, 'XScale', 'log'); xlabel(ax, '\tau (s)'); ylabel(ax, sprintf('resolution estimate (%s)', o.units));
+    legend(ax, sprintf('xy (|dz| < %g)', o.lsf3d_zcut), sprintf('z (r_{xy} < %g)', o.lsf3d_xycut), 'Location', 'best');
+    title(ax, sprintf('Average resolution: xy %.1f \\pm %.1f, z %.1f \\pm %.1f %s', xy.S, xy.dS, zz.S, zz.dS, o.units));
 end
 end
 

@@ -59,12 +59,13 @@ if ~isfield(options, 'lsf_show_plot') || options.lsf_show_plot
     else
         err = corrdata.ds; errlabel = 'fit';
     end
-    figure;
-    errorbar(tau, corrdata.s, err, 'o-', 'MarkerFaceColor', 'auto');
-    set(gca, 'XScale', 'log');
-    xlabel('\tau (s)');
-    ylabel(sprintf('resolution estimate (%s)', options.units));
-    title(sprintf('Average resolution %.1f \\pm %.1f %s (%s errors)', ...
+    % own figure and axes, so nothing is drawn into a GUI window (coriolis)
+    ax = axes(figure('Name', 'Resolution'));
+    errorbar(ax, tau, corrdata.s, err, 'o-', 'MarkerFaceColor', 'auto');
+    set(ax, 'XScale', 'log');
+    xlabel(ax, '\tau (s)');
+    ylabel(ax, sprintf('resolution estimate (%s)', options.units));
+    title(ax, sprintf('Average resolution %.1f \\pm %.1f %s (%s errors)', ...
         corrdata.S, corrdata.dS, options.units, errlabel));
 end
 
