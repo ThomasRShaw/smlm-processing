@@ -88,6 +88,17 @@ for imov = 1:nmov
     for ichan = channels
         specs = all_specs(ichan);
         chandims = specs.channel_dims; % dimensions for channel
+        if ~timestamp.rot90 && (chandims(2) < cropdims(3) || chandims(1) > cropdims(4) || ...
+                chandims(4) < cropdims(1) || chandims(3) > cropdims(2))
+            % channel dimensions entirely outside this movie (e.g. 1-512 for an
+            % sCMOS AOI at 769-1280 on the sensor): use the whole movie
+            if imov == 1
+                fprintf(['\nchannel %d: channel dimensions [%s] are outside the movie ' ...
+                    '(sensor pixels %d-%d x %d-%d); using the whole movie\n'], ichan, ...
+                    num2str(chandims), cropdims(3), cropdims(4), cropdims(1), cropdims(2));
+            end
+            chandims = cropdims([3 4 1 2]);
+        end
         % left, right, top, bottom indices, in movie index units
         if timestamp.rot90
             l = max(chandims(1), cropdims(1)) - dx;

@@ -241,11 +241,30 @@ else
     [handles.specs.movie_fnames] = deal({});
 end
 
-function add_files(handles, files)
+function handles = add_files(handles, files)
 files = setdiff(files, handles.all_fnames, 'stable');
 newdata = [files(:), repmat({true}, numel(files), handles.nchan)];
 newdata = vertcat(get(handles.fnames_table, 'Data'), newdata);
 set(handles.fnames_table, 'Data', newdata);
+handles = scmos_channel_dims(handles, files);
+
+function handles = scmos_channel_dims(handles, files)
+% sCMOS, one channel: channel dimensions = the movie's AOI on the sensor
+% (fits are in sensor pixels; the default 1-512 would miss e.g. 769-1280)
+if handles.nchan ~= 1 || isempty(files) || ~strcmp(handles.specs(1).camera_specs.type, 'scmos')
+    return
+end
+try
+    ts = get_timestamp(lab_path(files{1}));
+catch
+    return
+end
+if isfield(ts, 'camera_type') && strcmp(ts.camera_type, 'scmos')
+    handles.specs(1).channel_dims = ts.cropdims([3 4 1 2]);
+    update_fields_from_specs(handles, handles.channel);
+    fprintf('channel dimensions set to the movie''s sensor area: x %d-%d, y %d-%d\n', ...
+        ts.cropdims(3), ts.cropdims(4), ts.cropdims(1), ts.cropdims(2));
+end
 
 function handles = init_filenames(handles)
 all_fnames = unique([handles.specs.movie_fnames],'stable');
@@ -312,7 +331,7 @@ if ~isempty(newfiles)
         end
     end
 end
-add_files(handles, newfiles);
+handles = add_files(handles, newfiles);
 guidata(hObject, update_fnames_from_table(handles));
 
 function add_re_button_Callback(hObject, ~, handles)
@@ -320,7 +339,7 @@ newre = inputdlg({'Give an expression to glob for'}, 'add files by glob',...
     1, {'mov*.tif'});
 if ~isempty(newre)
     newfiles = glob_fnames(newre{1});
-    add_files(handles,newfiles);
+    handles = add_files(handles,newfiles);
     guidata(hObject, update_fnames_from_table(handles));
 end
 
@@ -420,6 +439,7 @@ else
     handles.specs(handles.channel).camera_specs.type = val;
 end
 update_cam_cal_button(handles, handles.specs(handles.channel).camera_specs);
+handles = scmos_channel_dims(handles, handles.all_fnames); % (if movies are already listed)
 guidata(hObject, handles);
 
 function bg_type_menu_Callback(hObject, ~, handles)
