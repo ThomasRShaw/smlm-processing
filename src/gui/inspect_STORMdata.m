@@ -181,6 +181,9 @@ maps = {'parula', 'jet', 'hsv', 'hot', 'cool', 'spring', 'summer', 'autumn',...
 set(handles.colormap_popup, 'String', maps);
 set(handles.colormap_popup, 'Value', 1);
 
+% controls for showing the color-by values as an average per pixel
+handles = add_average_controls(handles);
+
 guidata(hObject, handles);
 
 % render the initial view and put initial scale bar
@@ -434,8 +437,23 @@ set(handles.lastframe_edit, 'String', lastframe)
 
 function update_caxis(handles)
 ax = handles.r_axes;
+avg_vals = [];
+if ~isempty(handles.avg)
+    avg_vals = handles.avg.mean(~isnan(handles.avg.mean));
+end
 
-if handles.auto_color
+if handles.auto_color && ~isempty(avg_vals)
+    % average map: 1st to 99th percentile of the pixel averages (sparse
+    % pixels at the edges can have extreme values)
+    s = sort(avg_vals);
+    cx = s(max(1, round([0.01, 0.99]*numel(s))))';
+    if cx(2) <= cx(1)
+        cx = cx + [-0.5, 0.5]*max(abs(cx(1))*1e-3, eps);
+    end
+    caxis(ax, cx);
+    set(handles.pts_cmin_edit, 'String', num2str(cx(1)));
+    set(handles.pts_cmax_edit, 'String', num2str(cx(2)));
+elseif handles.auto_color
     caxis(ax, 'auto');
     [cx] = caxis(ax);
     set(handles.pts_cmin_edit, 'String', num2str(cx(1)));
@@ -448,6 +466,7 @@ else
 
     caxis(ax, [cmin, cmax]);
 end
+recolor_average_map(handles);
 
 
 % This is awful. Rewrite from scratch? Making all the uielements
@@ -463,7 +482,7 @@ switch hObject.Tag
         newdatarange = true;
         newptsdata = true;
         redrawpoints = true;
-    case {'overlay_ch1_checkbox', 'overlay_ch2_checkbox', 'color_by_menu'}
+    case {'overlay_ch1_checkbox', 'overlay_ch2_checkbox', 'color_by_menu', 'show_as_popup'}
         newptsdata = true;
         redrawpoints = true;
 end
@@ -477,6 +496,7 @@ if redrawpoints
     redrawpoints = get(handles.overlay_ch1_checkbox, 'Value') ||...
         get(handles.overlay_ch2_checkbox, 'Value');
     if ~redrawpoints % clear points
+        handles = clear_average_map(handles);
         delete(handles.pts);
         if ~isempty(handles.vals_hist)
             delete(handles.vals_hist)
@@ -569,8 +589,21 @@ if redrawpoints
     markers = get(handles.Marker_popup, 'String');
     handles.m = markers{get(handles.Marker_popup, 'Value')};
     handles.markersize = str2double(get(handles.MarkerSize_edit, 'String')).^2;
-    
-    if isempty(handles.pts)
+
+    avg_mode = get(handles.show_as_popup, 'Value') == 2;
+    if avg_mode % average per pixel instead of points
+        if ~isempty(handles.pts)
+            delete(handles.pts);
+            handles.pts = [];
+        end
+        handles = update_average_map(handles);
+    else
+        handles = clear_average_map(handles);
+    end
+
+    if avg_mode
+        % (handled above)
+    elseif isempty(handles.pts)
         hold(handles.r_axes, 'on');
         handles.pts = scatter(handles.r_axes, handles.x, handles.y, handles.markersize, ...
             handles.c, 'Marker', handles.m);
@@ -582,7 +615,12 @@ if redrawpoints
         handles.pts = [];
     end
 
-    if ~isempty(handles.x) && numel(handles.c) == numel(handles.x)
+    if avg_mode && ~isempty(handles.avg)
+        handles.vals_hist = histogram(handles.vals_axes, average_hist_values(handles));
+    elseif avg_mode && ~isempty(handles.vals_hist)
+        delete(handles.vals_hist)
+        handles.vals_hist = [];
+    elseif ~isempty(handles.x) && numel(handles.c) == numel(handles.x)
         if get(handles.update_hist_box, 'Value')
             xlim = handles.r_axes.XLim;
             ylim = handles.r_axes.YLim;
@@ -656,10 +694,42 @@ end
 Isave = choose_image(handles, Merge, I);
 clear Merge I
 Isave = Isave(m + (1:ny), m + (1:nx), :);
+what = 'image';
+if ~isempty(handles.avg_im) && isgraphics(handles.avg_im)
+    % average per pixel is shown: put it on top, as on screen
+    Isave = overlay_average_map(handles, Isave, ...
+        win(1) + ((1:nx) - 0.5)*psize, win(3) + ((1:ny) - 0.5)*psize);
+    what = sprintf('image with average %s map (%.3g %s pixels)', ...
+        handles.avg.field, handles.avg.psize, is.units);
+end
 % 8-bit, as imwrite used to produce from the (double) images before; imwrite
 % cannot write single-precision images to TIFF
 imwrite(im2uint8(Isave), fname);
-fprintf('Saved %d x %d pixel image (%.3g %s/pixel) to %s\n', nx, ny, psize, is.units, fname);
+fprintf('Saved %d x %d pixel %s (%.3g %s/pixel) to %s\n', nx, ny, what, psize, is.units, fname);
+
+function I = overlay_average_map(handles, I, xc, yc)
+% Draw the average map, as displayed (colors and transparency), over image I
+% whose pixel centers are at xc (columns) and yc (rows). Each pixel of I gets
+% the map pixel its center falls in.
+a = handles.avg;
+rgb = get(handles.avg_im, 'CData');
+alpha = get(handles.avg_im, 'AlphaData');
+if isscalar(alpha)
+    alpha = alpha*ones(size(rgb, 1), size(rgb, 2), 'like', rgb);
+end
+ix = floor((xc - (a.x(1) - a.psize/2))/a.psize) + 1;
+iy = floor((yc - (a.y(1) - a.psize/2))/a.psize) + 1;
+inx = ix >= 1 & ix <= numel(a.x);
+iny = iy >= 1 & iy <= numel(a.y);
+A = zeros(numel(yc), numel(xc), 'single');
+C = zeros(numel(yc), numel(xc), 3, 'single');
+A(iny, inx) = alpha(iy(iny), ix(inx));
+C(iny, inx, :) = rgb(iy(iny), ix(inx), :);
+I = single(I);
+if size(I, 3) == 1
+    I = repmat(I, 1, 1, 3);
+end
+I = A.*C + (1 - A).*I;
 
 function save_imagestruct_pushbutton_Callback(hObject, eventdata, handles)
 fname = get(handles.istruct_fname_edit, 'String');
@@ -743,7 +813,10 @@ guidata(hObject, handles);
 update_caxis(handles);
 
 function update_hist_box_Callback(hObject, ~, handles)
-if ~isempty(handles.vals_hist)
+if ~isempty(handles.vals_hist) && ~isempty(handles.avg)
+    handles.vals_hist = histogram(handles.vals_axes, average_hist_values(handles));
+    guidata(hObject, handles);
+elseif ~isempty(handles.vals_hist)
     if get(hObject, 'Value')
         xlim = handles.r_axes.XLim;
         ylim = handles.r_axes.YLim;
@@ -772,3 +845,179 @@ function colormap_popup_Callback(hObject, ~, handles)
 maps = get(hObject, 'String');
 map = maps{get(hObject, 'Value')};
 colormap(handles.r_axes, map);
+recolor_average_map(handles);
+
+
+% ---- average per pixel ----------------------------------------------------
+% With "show as: average per pixel", the color-by value of the overlay points
+% (z, time, or any fit parameter) is averaged in square pixels of its own size
+% and shown with the colormap and color scale above. Pixels with fewer than
+% "min. count" points are transparent (the rendered image shows through) or
+% black. "Brightness by count" fades pixels with few points (towards
+% transparent or black); pixels with at least the 90th percentile of counts
+% are shown at full strength.
+
+function handles = add_average_controls(handles)
+p = handles.uipanel5;
+fs = {'FontUnits', handles.text16.FontUnits, 'FontSize', handles.text16.FontSize};
+cb = @(name) @(h, e) inspect_STORMdata(name, h, e, guidata(h));
+mk = @(style, str, pos, tag, varargin) uicontrol(p, 'Style', style, 'String', str, ...
+    'Units', 'normalized', 'Position', pos, 'Tag', tag, fs{:}, varargin{:});
+mk('text', 'Show as:', [0.016 0.265 0.21 0.045], 'show_as_text', 'HorizontalAlignment', 'left');
+handles.show_as_popup = mk('popupmenu', {'points', 'average per pixel'}, ...
+    [0.242 0.25 0.6 0.067], 'show_as_popup', 'Callback', cb('reconstruct_Callback'), ...
+    'Tooltip', 'Show the color-by value of the points, or its average in each pixel');
+mk('text', 'Pixel size:', [0.016 0.175 0.22 0.045], 'avg_psize_text', 'HorizontalAlignment', 'left');
+handles.avg_psize_edit = mk('edit', num2str(2*handles.istruct.psize), ...
+    [0.242 0.165 0.2 0.065], 'avg_psize_edit', 'Callback', cb('average_controls_Callback'), ...
+    'Tooltip', sprintf('Pixel size of the average map (%s)', handles.istruct.units));
+mk('text', 'Min. count:', [0.47 0.175 0.25 0.045], 'avg_mincount_text', 'HorizontalAlignment', 'left');
+handles.avg_mincount_edit = mk('edit', '1', [0.73 0.165 0.2 0.065], 'avg_mincount_edit', ...
+    'Callback', cb('average_controls_Callback'), ...
+    'Tooltip', 'Pixels with fewer points than this are shown as empty');
+handles.avg_black_checkbox = mk('checkbox', 'Empty pixels black', [0.03 0.09 0.95 0.06], ...
+    'avg_black_checkbox', 'Value', 0, 'Callback', cb('average_controls_Callback'), ...
+    'Tooltip', 'Off: empty pixels are transparent, so the rendered image shows through');
+handles.avg_brightness_checkbox = mk('checkbox', 'Brightness by count', [0.03 0.02 0.95 0.06], ...
+    'avg_brightness_checkbox', 'Value', 0, 'Callback', cb('average_controls_Callback'), ...
+    'Tooltip', 'Fade pixels with few points (full strength at the 90th percentile of counts)');
+uicontrol(handles.figure1, 'Style', 'pushbutton', 'String', 'Map to workspace as:', ...
+    'Units', 'normalized', 'Position', [0.781 0.47 0.122 0.034], fs{:}, ...
+    'Tag', 'avgmap_to_workspace_pushbutton', 'Callback', cb('avgmap_to_workspace_Callback'));
+handles.avgmap_varname_edit = uicontrol(handles.figure1, 'Style', 'edit', 'String', 'avgmap', ...
+    'Units', 'normalized', 'Position', [0.905 0.473 0.088 0.028], fs{:}, ...
+    'Tag', 'avgmap_varname_edit');
+handles.avg = [];
+handles.avg_im = [];
+
+function average_controls_Callback(hObject, ~, handles)
+if get(handles.show_as_popup, 'Value') == 2 && ~isempty(handles.avg_im)
+    if any(strcmp(hObject.Tag, {'avg_psize_edit', 'avg_mincount_edit'}))
+        handles = update_average_map(handles); % new pixels
+        if ~isempty(handles.avg)
+            handles.vals_hist = histogram(handles.vals_axes, average_hist_values(handles));
+        end
+    end
+    guidata(hObject, handles);
+    update_caxis(handles); % recolors the map
+end
+
+function handles = clear_average_map(handles)
+if ~isempty(handles.avg_im) && isgraphics(handles.avg_im)
+    delete(handles.avg_im);
+end
+handles.avg_im = [];
+handles.avg = [];
+
+function handles = update_average_map(handles)
+% average of the color-by values (handles.c) of the overlay points in each pixel
+handles = clear_average_map(handles);
+if isempty(handles.x) || numel(handles.c) ~= numel(handles.x)
+    warndlg('Choose a value to average (e.g. z) under "color by".', ...
+        'Average per pixel', 'replace');
+    return
+end
+ps = str2double(get(handles.avg_psize_edit, 'String'));
+if ~(ps > 0)
+    ps = 2*handles.istruct.psize;
+end
+set(handles.avg_psize_edit, 'String', num2str(ps));
+mincount = round(str2double(get(handles.avg_mincount_edit, 'String')));
+if ~(mincount >= 1)
+    mincount = 1;
+end
+set(handles.avg_mincount_edit, 'String', num2str(mincount));
+
+% pixels cover the whole field of view, so zooming does not change them
+full = handles.istruct.imageref;
+x0 = full.XWorldLimits(1);
+y0 = full.YWorldLimits(1);
+nx = max(1, ceil(diff(full.XWorldLimits)/ps));
+ny = max(1, ceil(diff(full.YWorldLimits)/ps));
+if nx*ny > 16e6
+    errordlg(sprintf(['A pixel size of %.3g %s gives %d x %d pixels. ' ...
+        'Use a larger pixel size.'], ps, handles.istruct.units, nx, ny), ...
+        'Average per pixel', 'modal');
+    return
+end
+v = double(handles.c(:));
+ix = floor((handles.x(:) - x0)/ps) + 1;
+iy = floor((handles.y(:) - y0)/ps) + 1;
+ok = isfinite(v) & ix >= 1 & ix <= nx & iy >= 1 & iy <= ny;
+n = accumarray([iy(ok), ix(ok)], 1, [ny, nx]);
+m = accumarray([iy(ok), ix(ok)], v(ok), [ny, nx]) ./ n;
+m(n < mincount) = NaN;
+
+names = get(handles.color_by_menu, 'String');
+chan = 1 + ~get(handles.overlay_ch1_checkbox, 'Value');
+handles.avg = struct('mean', m, 'count', n, ...
+    'x', x0 + ((1:nx) - 0.5)*ps, 'y', y0 + ((1:ny) - 0.5)*ps, ... % pixel centers
+    'psize', ps, 'units', handles.istruct.units, ...
+    'field', names{get(handles.color_by_menu, 'Value')}, 'channel', chan, ...
+    'min_count', mincount);
+% low-level image(): drawn on top of the rendered image, axes unchanged
+handles.avg_im = image('Parent', handles.r_axes, ...
+    'XData', handles.avg.x([1 end]), 'YData', handles.avg.y([1 end]), ...
+    'CData', zeros(ny, nx, 3, 'single'), 'HitTest', 'off');
+% (colored by update_caxis -> recolor_average_map)
+
+function recolor_average_map(handles)
+% colors from the colormap and color scale; empty pixels transparent or black
+if isempty(handles.avg) || isempty(handles.avg_im) || ~isgraphics(handles.avg_im)
+    return
+end
+a = handles.avg;
+cl = caxis(handles.r_axes);
+cmap = single(colormap(handles.r_axes));
+k = size(cmap, 1);
+filled = ~isnan(a.mean);
+idx = ones(size(a.mean));
+idx(filled) = min(max(round((a.mean(filled) - cl(1))/(cl(2) - cl(1))*(k - 1)) + 1, 1), k);
+rgb = reshape(cmap(idx, :), [size(idx), 3]);
+w = single(filled);
+if get(handles.avg_brightness_checkbox, 'Value') && any(filled(:))
+    c = sort(a.count(filled));
+    cref = c(max(1, ceil(0.9*numel(c)))); % 90th percentile of counts
+    w(filled) = min(1, a.count(filled)/cref);
+end
+if get(handles.avg_black_checkbox, 'Value')
+    set(handles.avg_im, 'CData', rgb.*w, 'AlphaData', 1);
+else
+    set(handles.avg_im, 'CData', rgb, 'AlphaData', w);
+end
+
+function vals = average_hist_values(handles)
+% pixel averages (those in view, if "update histogram on zoom" is checked)
+m = handles.avg.mean;
+if get(handles.update_hist_box, 'Value')
+    xl = handles.r_axes.XLim;
+    yl = handles.r_axes.YLim;
+    m = m(handles.avg.y > yl(1) & handles.avg.y < yl(2), ...
+          handles.avg.x > xl(1) & handles.avg.x < xl(2));
+end
+vals = m(~isnan(m));
+
+function avgmap_to_workspace_Callback(~, ~, handles)
+if isempty(handles.avg) || isempty(handles.avg_im) || ~isgraphics(handles.avg_im)
+    errordlg('Show an average map first ("show as: average per pixel").', ...
+        'Average map', 'modal');
+    return
+end
+out = handles.avg;
+out.clim = caxis(handles.r_axes);
+out.colormap = colormap(handles.r_axes);
+out.empty_black = logical(get(handles.avg_black_checkbox, 'Value'));
+out.brightness_by_count = logical(get(handles.avg_brightness_checkbox, 'Value'));
+out.rgb = get(handles.avg_im, 'CData');     % as shown
+out.alpha = get(handles.avg_im, 'AlphaData');
+vname = get(handles.avgmap_varname_edit, 'String');
+if evalin('base', sprintf('exist(''%s'', ''var'')', vname))
+    answer = questdlg(sprintf('Overwrite variable %s in the base workspace?', vname), ...
+        'Overwrite?', 'Yes', 'Cancel', 'Cancel');
+    if ~strcmp(answer, 'Yes')
+        return
+    end
+end
+assignin('base', vname, out);
+fprintf('Average map (%s, %d x %d pixels of %.3g %s) saved to variable %s\n', ...
+    out.field, numel(out.x), numel(out.y), out.psize, out.units, vname);
