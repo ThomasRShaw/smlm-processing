@@ -64,7 +64,7 @@ end
 if isfield(handles.datastruct, 'imageref') %arg was an imagestruct
     handles.istruct = handles.datastruct;
     if isempty(handles.istruct.data)
-        handles.istruct.data = load(handles.istruct.data_fname);
+        handles.istruct.data = load(lab_path(handles.istruct.data_fname));
     end
     handles.datastruct = handles.istruct.data;
 else

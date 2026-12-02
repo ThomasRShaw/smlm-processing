@@ -11,7 +11,7 @@ if isempty(is.data)
     if isempty(is.data_fname)
         error('no data in imagestruct');
     else
-        is.data = load(is.data_fname);
+        is.data = load(lab_path(is.data_fname));
     end
 end
 

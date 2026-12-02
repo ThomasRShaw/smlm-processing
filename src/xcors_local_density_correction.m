@@ -19,7 +19,7 @@ for i = 1:nimage
     if ~isempty(is(i).data)
         data = is(i).data;
     else
-        data = load(is(i).data_fname);
+        data = load(lab_path(is(i).data_fname));
     end
 
     x1 = [data.data{1}(:).x];

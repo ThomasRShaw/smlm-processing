@@ -22,7 +22,7 @@ methods
         case 'gaussianPSF'
             fq.fitfun = @(psf,bg) fitpsf_gpumle(psf,bg,specs.fittype,specs);
         case 'spline'
-            cal=load(specs.spline_calibration_fname);
+            cal=load(lab_path(specs.spline_calibration_fname, pwd)); % see lab_path
             coeff=cal.cspline.coeff;
             fq.fitfun = @(psf,bg) fitpsf_gpuspline(psf, bg, fittype, specs, coeff);
     end            

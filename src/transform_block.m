@@ -4,7 +4,7 @@ transformed = data;
 
 if record.tform_channel % only transform if specified
 
-    transf_fname = record.dv_transform_fname;
+    transf_fname = lab_path(record.dv_transform_fname, pwd); % may be saved on another computer
     if exist(transf_fname, 'file')
         % the transform structures only have reverse transforms,
         % so we need T_1_2 to transform 2->1

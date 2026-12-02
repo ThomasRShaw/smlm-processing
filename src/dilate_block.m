@@ -15,7 +15,7 @@ dilatefac = newfac/oldfac;
 SPspecs = record.SPspecs;
 
 if strcmp(SPspecs(1).fit_method, 'spline') % handle z case separately
-    spline_cal = load(SPspecs.spline_calibration_fname, 'actualz', 'beginheight');
+    spline_cal = load(lab_path(SPspecs.spline_calibration_fname, pwd), 'actualz', 'beginheight'); % see lab_path
     actualz = spline_cal.actualz;
     beginheight = spline_cal.beginheight;
     
