@@ -60,6 +60,11 @@ specs_version = 0.2;
 handles.specs = validate_driftspecs(handles.specs, specs_version, culled);
 
 handles.totalnframes = numel(culled.data{1});
+set(handles.fix_nframes_per_alignment_checkbox, 'Callback', ...
+    @(h, e) fix_nframes_per_alignment_checkbox_Callback(h, e, guidata(h)));
+tip = sprintf(['With "fix nframes per alignment", set either this or the ' ...
+    'other box; the other follows (%d frames in total).'], handles.totalnframes);
+set([handles.npoints_for_alignment_edit, handles.nframes_per_alignment_edit], 'Tooltip', tip);
 update_fields_from_specs(handles);
 handles.output = handles.specs;
 
@@ -151,16 +156,43 @@ s.units = units_options{get(handles.units_menu, 'value')};
 specs = s;
 
 function npoints_for_alignment_edit_Callback(hObject, eventdata, handles)
-% update nframes_per_alignment
+% number of alignment points set: with "fix nframes per alignment", update
+% the frames used for each alignment to match
+n = round(str2double(get(handles.npoints_for_alignment_edit, 'String')));
+if isnan(n)
+    n = handles.specs.npoints_for_alignment; % not a number: keep the saved value
+end
+n = max(n, 2); % at least two alignment points are needed
+n = min(n, handles.totalnframes);
+set(handles.npoints_for_alignment_edit, 'String', num2str(n));
 if get(handles.fix_nframes_per_alignment_checkbox, 'value')
-    set(handles.nframes_per_alignment_edit, 'String', num2str(floor(handles.totalnframes/str2double(get(handles.npoints_for_alignment_edit, 'String')))));
+    set(handles.nframes_per_alignment_edit, 'String', num2str(floor(handles.totalnframes/n)));
 end
 
 
 function nframes_per_alignment_edit_Callback(hObject, eventdata, handles)
-% update nframes_per_alignment
+% frames used for each alignment set: with "fix nframes per alignment",
+% choose the number of alignment points that fits, then show the number of
+% frames that will actually be used (the frames are split evenly)
+f = round(str2double(get(handles.nframes_per_alignment_edit, 'String')));
+N = handles.totalnframes;
+if isnan(f)
+    f = handles.specs.nframes_per_alignment; % not a number: keep the saved value
+end
+f = max(f, 1);
+f = min(f, N);
 if get(handles.fix_nframes_per_alignment_checkbox, 'value')
-    set(handles.nframes_per_alignment_edit, 'String', num2str(floor(handles.totalnframes/str2double(get(handles.npoints_for_alignment_edit, 'String')))));
+    n = max(2, round(N/f)); % at least two alignment points are needed
+    set(handles.npoints_for_alignment_edit, 'String', num2str(n));
+    f = floor(N/n);
+end
+set(handles.nframes_per_alignment_edit, 'String', num2str(f));
+
+
+function fix_nframes_per_alignment_checkbox_Callback(hObject, eventdata, handles)
+% when switched on, the frames per alignment follow from the number of points
+if get(hObject, 'value')
+    npoints_for_alignment_edit_Callback(handles.npoints_for_alignment_edit, [], handles);
 end
 
 % --- Executes on button press in return_button.
