@@ -694,10 +694,42 @@ end
 Isave = choose_image(handles, Merge, I);
 clear Merge I
 Isave = Isave(m + (1:ny), m + (1:nx), :);
+what = 'image';
+if ~isempty(handles.avg_im) && isgraphics(handles.avg_im)
+    % average per pixel is shown: put it on top, as on screen
+    Isave = overlay_average_map(handles, Isave, ...
+        win(1) + ((1:nx) - 0.5)*psize, win(3) + ((1:ny) - 0.5)*psize);
+    what = sprintf('image with average %s map (%.3g %s pixels)', ...
+        handles.avg.field, handles.avg.psize, is.units);
+end
 % 8-bit, as imwrite used to produce from the (double) images before; imwrite
 % cannot write single-precision images to TIFF
 imwrite(im2uint8(Isave), fname);
-fprintf('Saved %d x %d pixel image (%.3g %s/pixel) to %s\n', nx, ny, psize, is.units, fname);
+fprintf('Saved %d x %d pixel %s (%.3g %s/pixel) to %s\n', nx, ny, what, psize, is.units, fname);
+
+function I = overlay_average_map(handles, I, xc, yc)
+% Draw the average map, as displayed (colors and transparency), over image I
+% whose pixel centers are at xc (columns) and yc (rows). Each pixel of I gets
+% the map pixel its center falls in.
+a = handles.avg;
+rgb = get(handles.avg_im, 'CData');
+alpha = get(handles.avg_im, 'AlphaData');
+if isscalar(alpha)
+    alpha = alpha*ones(size(rgb, 1), size(rgb, 2), 'like', rgb);
+end
+ix = floor((xc - (a.x(1) - a.psize/2))/a.psize) + 1;
+iy = floor((yc - (a.y(1) - a.psize/2))/a.psize) + 1;
+inx = ix >= 1 & ix <= numel(a.x);
+iny = iy >= 1 & iy <= numel(a.y);
+A = zeros(numel(yc), numel(xc), 'single');
+C = zeros(numel(yc), numel(xc), 3, 'single');
+A(iny, inx) = alpha(iy(iny), ix(inx));
+C(iny, inx, :) = rgb(iy(iny), ix(inx), :);
+I = single(I);
+if size(I, 3) == 1
+    I = repmat(I, 1, 1, 3);
+end
+I = A.*C + (1 - A).*I;
 
 function save_imagestruct_pushbutton_Callback(hObject, eventdata, handles)
 fname = get(handles.istruct_fname_edit, 'String');
