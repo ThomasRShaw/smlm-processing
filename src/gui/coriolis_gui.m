@@ -530,7 +530,7 @@ if ~isfield(handles.record, 'driftspecs') || isempty(handles.record.driftspecs)
     handles.record.driftspecs = drift_default(culled);
     warning('No driftspecs provided, using defaults')
 else
-    driftspecs_version = 0.2;
+    driftspecs_version = 0.3;
     handles.record.driftspecs = validate_driftspecs(handles.record.driftspecs, driftspecs_version, culled);
     driftspecs = handles.record.driftspecs;
 end

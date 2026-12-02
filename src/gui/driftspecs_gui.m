@@ -55,7 +55,7 @@ end
 handles.specs = varargin{1};
 culled = varargin{2};
 
-specs_version = 0.2;
+specs_version = 0.3;
 % Fill in missing values from default
 handles.specs = validate_driftspecs(handles.specs, specs_version, culled);
 
@@ -65,6 +65,7 @@ set(handles.fix_nframes_per_alignment_checkbox, 'Callback', ...
 tip = sprintf(['With "fix nframes per alignment", set either this or the ' ...
     'other box; the other follows (%d frames in total).'], handles.totalnframes);
 set([handles.npoints_for_alignment_edit, handles.nframes_per_alignment_edit], 'Tooltip', tip);
+handles = add_zjump_controls(handles);
 update_fields_from_specs(handles);
 handles.output = handles.specs;
 
@@ -113,6 +114,13 @@ set(handles.local_tbin_width_edit, 'String', num2str(s.local_tbin_width));
 set(handles.downsample_flag_checkbox, 'value', s.downsample_flag)
 set(handles.points_per_frame_edit, 'String', num2str(s.points_per_frame));
 
+set(handles.zjump_detect_checkbox, 'Value', s.zjump_detect);
+set(handles.zjump_min_edit, 'String', num2str(s.zjump_min));
+set(handles.zjump_direction_menu, 'Value', ...
+    max(1, find(strcmp(handles.zjump_directions, s.zjump_direction), 1)));
+set(handles.zjump_exclude_edit, 'String', num2str(s.zjump_exclude));
+set(handles.zjump_bin_frames_edit, 'String', num2str(s.zjump_bin_frames));
+
 interp_methods = {'linear', 'cubic'};
 set(handles.interp_method_menu, 'String', interp_methods);
 set(handles.interp_method_menu, 'Value', find(strcmp(interp_methods, s.interp_method)));
@@ -146,6 +154,15 @@ s.local_tbins_flag = get(handles.local_tbins_flag_checkbox, 'value');
 s.local_tbin_width = max(1, round(str2double(get(handles.local_tbin_width_edit, 'String'))));
 s.downsample_flag = get(handles.downsample_flag_checkbox, 'value');
 s.points_per_frame = max(1, round(str2double(get(handles.points_per_frame_edit, 'String'))));
+
+s.zjump_detect = get(handles.zjump_detect_checkbox, 'Value');
+s.zjump_min = number_or(handles.zjump_min_edit, s.zjump_min, 0);
+s.zjump_direction = handles.zjump_directions{get(handles.zjump_direction_menu, 'Value')};
+s.zjump_exclude = round(number_or(handles.zjump_exclude_edit, s.zjump_exclude, 0));
+s.zjump_bin_frames = round(number_or(handles.zjump_bin_frames_edit, s.zjump_bin_frames, 0));
+if s.zjump_bin_frames > 0
+    s.zjump_bin_frames = max(10, s.zjump_bin_frames);
+end
 
 interp_methods = get(handles.interp_method_menu, 'String');
 s.interp_method = interp_methods{get(handles.interp_method_menu, 'value')};
@@ -212,4 +229,45 @@ function figure1_CloseRequestFcn(~, ~, handles) %#ok<*DEFNU>
 uiresume(handles.figure1);
 if ~handles.to_return
     delete(handles.figure1)
+end
+
+% --- z jumps (3D), see find_z_jumps. Added in code: the figure is widened and
+% a panel is put to the right of the existing controls.
+function handles = add_zjump_controls(handles)
+fig = handles.figure1;
+u = fig.Units;
+fig.Units = 'characters';
+pos = fig.Position;
+fig.Position = [pos(1), pos(2), pos(3) + 52, pos(4)];
+fs = {'FontUnits', handles.text2.FontUnits, 'FontSize', handles.text2.FontSize};
+p = uipanel(fig, 'Units', 'characters', 'Position', [pos(3) + 1, pos(4) - 17, 50, 16], ...
+    'Title', 'z jumps (3D)', fs{:});
+mk = @(style, str, y, x, w, varargin) uicontrol(p, 'Style', style, 'String', str, ...
+    'Units', 'characters', 'Position', [x, y, w, 1.4], fs{:}, varargin{:});
+handles.zjump_detect_checkbox = mk('checkbox', 'find z jumps in the data?', 12.6, 2, 45, ...
+    'Tooltip', ['For focus hardware that corrects z drift in steps: find the steps, ' ...
+    'fit the z drift separately between them and leave out the frames next to them']);
+mk('text', 'smallest jump', 10.4, 1, 30, 'HorizontalAlignment', 'right');
+handles.zjump_min_edit = mk('edit', '', 10.6, 33, 12, 'Tooltip', 'in the drift units (nm or px)');
+mk('text', 'jump direction', 8.4, 1, 30, 'HorizontalAlignment', 'right');
+handles.zjump_directions = {'opposite', 'up', 'down', 'either'};
+handles.zjump_direction_menu = mk('popupmenu', ...
+    {'opposite to drift', 'up', 'down', 'either'}, 8.6, 31, 18);
+mk('text', 'left out at a jump (frames)', 6.4, 1, 30, 'HorizontalAlignment', 'right');
+handles.zjump_exclude_edit = mk('edit', '', 6.6, 33, 12, ...
+    'Tooltip', 'frames left out on each side of a jump');
+mk('text', 'search bin (frames)', 4.4, 1, 30, 'HorizontalAlignment', 'right');
+handles.zjump_bin_frames_edit = mk('edit', '', 4.6, 33, 12, ...
+    'Tooltip', ['time bin length for the first, rough search for jumps; 0 = automatic ' ...
+    '(at least 100 frames and about 6000 localizations per bin)']);
+uicontrol(p, 'Style', 'text', 'Units', 'characters', 'Position', [1, 0.3, 47, 3.6], fs{:}, ...
+    'HorizontalAlignment', 'left', 'String', ['If the dataset folder has a notification ' ...
+    'file (activenotif.mat or .txt), it is used instead.']);
+fig.Units = u;
+
+function v = number_or(h, old, minval)
+% number typed in edit box h, or OLD if it is not a number >= MINVAL
+v = str2double(get(h, 'String'));
+if ~(v >= minval)
+    v = old;
 end

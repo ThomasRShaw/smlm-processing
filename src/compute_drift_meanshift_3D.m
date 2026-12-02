@@ -60,6 +60,10 @@ else
     if isempty(activenotif)
         segments = cell(1);
         segments{1} = [1 nframes];
+    elseif isstruct(activenotif) && isfield(activenotif, 'jump_frames')
+        % z jumps found in the data (find_z_jumps): segments between the
+        % jumps, leaving out activenotif.exclude frames on each side
+        segments = segments_from_jumps(activenotif.jump_frames, activenotif.exclude, nframes);
     else
         if isfield(activenotif, 'TPCNotif')
             segments = frame_segments(olddata, mdata, activenotif.TPCNotif);
@@ -309,27 +313,17 @@ zfit = NaN(nframes, 1);
 % interpolate only within each cut
 ncut = length(segments);
 for i = 1:ncut
-    if nTimeBin_cut(i) < 2 % can't interpolate without at least 2 pts
+    framesincut = segments{i}(1):segments{i}(2);
+    if nTimeBin_cut(i) == 0 % shorter than one time bin: no z drift known, frames dropped
         continue
+    elseif nTimeBin_cut(i) == 1 % one time bin: constant z drift
+        zfit(framesincut) = D_all(firstTimeBin(i), 3);
     else
-        framesincut = firstframe_cell{i}(1):lastframe_cell{i}(end);
         zfit(framesincut) = interp1(midtiming(firstTimeBin(i):lastTimeBin(i)), D_all(firstTimeBin(i):lastTimeBin(i),3), timings(framesincut), interp_method, 'extrap');
     end
 end
-    
-% figure; errorbar(midtiming, D_all(:,3), [0; stderr(:,3)], 'bo')
-% hold on;
-% plot(timings, zfit, 'b-')
-% hold on;
-
-%     Plot vertical lines at cuts
-y = ylim; %current y-axis limits
-for i = 2:length(segments)
-    plot([timings(segments{i}(1)) timings(segments{i}(1))], [y(1) y(2)], '--m');
-    hold on;
-end
-xlabel('Timing');
-ylabel('Z-Drift (nm)');
+% (frames with zfit NaN -- in no segment, e.g. next to a z jump -- are removed below)
+% (plots are made by the caller, compute_drift_block, in their own figure)
 
 
 stderr = vertcat([0 0 0], stderr);
@@ -417,4 +411,13 @@ for i = 1:numel(d)
     ts(last + (1:ns(i))) = i;
     last = last + ns(i);
 end
+end
+function segments = segments_from_jumps(jump_frames, exclude, nframes)
+% frames between z jumps; JUMP_FRAMES are the first frames after each jump,
+% and EXCLUDE frames on each side of a jump are left out of all segments
+jump_frames = sort(jump_frames(:))';
+starts = [1, jump_frames + exclude];
+ends = [jump_frames - exclude - 1, nframes];
+keep = ends >= starts;
+segments = arrayfun(@(a, b) [a; b], starts(keep), ends(keep), 'UniformOutput', false)';
 end
