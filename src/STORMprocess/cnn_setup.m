@@ -6,7 +6,10 @@ function s = cnn_setup(varargin)
 %    CNN_SETUP('python', P, 'autods3d_dir', A) saves them:
 %      python        the Python executable of an environment with torch,
 %                    numpy, scipy and scikit-learn (e.g. .../envs/autods3d/python.exe
-%                    on Windows, .../envs/autods3d/bin/python on macOS/Linux)
+%                    on Windows, .../envs/autods3d/bin/python on macOS/Linux).
+%                    Default on Linux (Great Lakes): the shared environment in
+%                    /nfs/turbo/lsa-sveatch/group/Software/autods3d-python, made
+%                    by batch/setup_greatlakes_python.sh
 %      autods3d_dir  the AutoDS3D folder that contains DS3Dplus (default: the
 %                    lab copy, L:\global mfiles\AutoDS3D)
 %      device        'auto' (default: NVIDIA GPU, Apple GPU, else CPU),
@@ -41,6 +44,14 @@ if isempty(s.device)
 end
 if isempty(s.autods3d_dir)
     s.autods3d_dir = 'L:\global mfiles\AutoDS3D'; % lab copy (lab_path finds it on other computers)
+end
+if isempty(s.python) && isunix && ~ismac
+    % Linux (Great Lakes): the shared environment made by
+    % batch/setup_greatlakes_python.sh, if it is there
+    p = '/nfs/turbo/lsa-sveatch/group/Software/autods3d-python/envs/autods3d/bin/python';
+    if isfile(p)
+        s.python = p;
+    end
 end
 if nargout == 0 && nargin == 0
     disp(s)

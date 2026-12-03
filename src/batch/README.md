@@ -72,3 +72,16 @@ summary.
   `STORM_CODE=/path/to/smlm-processing/src bash submit_fits.sh folders.txt ...`
 - **Running locally:** `fit_folders` also works on any computer with a GPU, for
   example `fit_folders('folders.txt')` in MATLAB.
+
+## Deep-learning fits (`'cnn'`, e.g. double helix)
+
+Datasets set up with fit method `'cnn'` (coriolis: "DoubleHelix") are fitted
+the same way; the network runs in Python on the job's GPU. Once for the lab,
+set up the shared Python environment (on a login node, ~10-20 minutes, ~5 GB
+in `/nfs/turbo/lsa-sveatch/group/Software/autods3d-python`):
+
+    bash "/nfs/turbo/lsa-sveatch/group/global mfiles/STORManalysis/batch/setup_greatlakes_python.sh"
+
+The lab code uses that Python by default on Linux (see `cnn_setup`), with the
+AutoDS3D code and models in `global mfiles/AutoDS3D` and the sCMOS
+calibration from the record. Nothing needs to be set up per user.
