@@ -887,6 +887,14 @@ uicontrol(handles.figure1, 'Style', 'pushbutton', 'String', 'Map to workspace as
 handles.avgmap_varname_edit = uicontrol(handles.figure1, 'Style', 'edit', 'String', 'avgmap', ...
     'Units', 'normalized', 'Position', [0.905 0.473 0.088 0.028], fs{:}, ...
     'Tag', 'avgmap_varname_edit');
+% 3D view of the localizations in view (data with z)
+has_z = isfield(handles.data{1}, 'z');
+oo = {'off', 'on'};
+handles.view3d_button = uicontrol(handles.figure1, 'Style', 'pushbutton', 'String', 'View in 3D...', ...
+    'Units', 'normalized', 'Position', [0.781 0.43 0.212 0.034], fs{:}, 'Tag', 'view3d_button', ...
+    'Enable', oo{1 + has_z}, 'Callback', cb('view3d_button_Callback'), ...
+    'Tooltip', ['3D view of the localizations in view, in the movie/frame range shown ' ...
+    '(channel of the point overlay, else channel 1)']);
 handles.avg = [];
 handles.avg_im = [];
 
@@ -1021,3 +1029,38 @@ end
 assignin('base', vname, out);
 fprintf('Average map (%s, %d x %d pixels of %.3g %s) saved to variable %s\n', ...
     out.field, numel(out.x), numel(out.y), out.psize, out.units, vname);
+
+
+function view3d_button_Callback(~, ~, handles)
+% 3D view of the localizations in view: the channel of the point overlay
+% (else channel 1), in the movie/frame range shown (handles.data), inside
+% the visible region; colour by z with this window's colormap
+chan = 1;
+if handles.nchannel > 1 && get(handles.overlay_ch2_checkbox, 'Value')
+    chan = 2;
+end
+d = handles.data{chan};
+if ~isfield(d, 'z')
+    errordlg('These localizations have no z.', '3D view', 'modal');
+    return
+end
+win = visible_window(handles);
+x = [d.x]; y = [d.y]; z = [d.z];
+in = x >= win(1) & x <= win(2) & y >= win(3) & y <= win(4);
+maps = get(handles.colormap_popup, 'String');
+map = maps{get(handles.colormap_popup, 'Value')};
+% colour range: the overlay's, if it is showing z; otherwise automatic
+names = get(handles.color_by_menu, 'String');
+clim = [];
+if strcmp(names{get(handles.color_by_menu, 'Value')}, 'z') && ~isempty(handles.pts) && isgraphics(handles.pts)
+    clim = caxis(handles.r_axes);
+end
+t = sprintf('channel %d, movies %s-%s, frames %s-%s', chan, ...
+    get(handles.firstmovie_edit, 'String'), get(handles.lastmovie_edit, 'String'), ...
+    get(handles.firstframe_edit, 'String'), get(handles.lastframe_edit, 'String'));
+try
+    view_localizations_3d(x(in), y(in), z(in), 'Units', handles.istruct.units, ...
+        'Colormap', map, 'CLim', clim, 'Title', t);
+catch ME
+    errordlg(ME.message, '3D view', 'modal');
+end
