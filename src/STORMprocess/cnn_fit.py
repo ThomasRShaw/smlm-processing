@@ -17,10 +17,12 @@ Coordinates: x_px, y_px are 1-based pixel coordinates in the input image (the ce
 first pixel is 1); the AutoDS3D decoder gives positions relative to the image centre.
 z_nm is in the axial coordinate of the model (nm). score is the decoder's peak value.
 
-Works on Windows, macOS and Linux; needs numpy, torch, scipy and scikit-learn (for DS3Dplus).
+Works on Windows, macOS and Linux; needs torch, numpy, and for DS3Dplus scipy, scikit-learn,
+scikit-image and matplotlib.
 """
 import csv
 import json
+import os
 import pickle
 import sys
 import time
@@ -28,6 +30,8 @@ from pathlib import Path
 
 import numpy as np
 import torch
+
+os.environ.setdefault('MPLBACKEND', 'Agg')  # DS3Dplus imports matplotlib; batch nodes have no display
 
 
 def pick_device(name):

@@ -44,10 +44,12 @@ fi
 echo "== installing packages (as tested on Windows, Dec 2026)"
 "${PY[@]}" -m pip install --upgrade pip
 "${PY[@]}" -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
-"${PY[@]}" -m pip install numpy==1.26.4 scipy==1.14.1 scikit-learn==1.5.2 tifffile==2024.2.12
+"${PY[@]}" -m pip install numpy==1.26.4 scipy==1.14.1 scikit-learn==1.5.2 tifffile==2024.2.12 \
+    matplotlib==3.9.2 scikit-image==0.24.0 tqdm==4.66.5
 
-echo "== checking"
-"${PY[@]}" -c "import torch, numpy, scipy, sklearn, tifffile; print('torch', torch.__version__, '| CUDA build', torch.version.cuda, '|', torch.__file__)"
+echo "== checking (including everything AutoDS3D imports)"
+"${PY[@]}" -c "import torch, numpy, scipy, sklearn, tifffile, matplotlib, skimage, tqdm; print('torch', torch.__version__, '| CUDA build', torch.version.cuda, '|', torch.__file__)"
+MPLBACKEND=Agg "${PY[@]}" -W ignore::SyntaxWarning -c "import sys; sys.path.insert(0, '/nfs/turbo/lsa-sveatch/group/global mfiles/AutoDS3D'); import DS3Dplus.ds3d_utils, DS3Dplus.training_utils; print('AutoDS3D (DS3Dplus) imports: ok')"
 chmod -R a+rX "$PREFIX" 2>/dev/null || true
 
 cat <<EOF

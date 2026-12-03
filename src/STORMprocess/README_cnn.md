@@ -33,7 +33,7 @@ works; a GPU makes it ~10x faster (NVIDIA: CUDA; Apple silicon: MPS).
    `pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121`;
    on a Mac, `pip install torch==2.5.1`), then:
 
-        pip install numpy==1.26.4 scipy scikit-learn tifffile
+        pip install numpy==1.26.4 scipy scikit-learn tifffile matplotlib scikit-image tqdm
 
 3. The AutoDS3D code and the lab's trained models are in
    `L:\global mfiles\AutoDS3D` (see its README); the code there is used by
