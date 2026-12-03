@@ -66,6 +66,16 @@ set(handles.channel_menu, 'Value', handles.channel);
 
 handles.cameras = {'emccd', 'scmos'};
 set(handles.cam_type_menu, 'String', handles.cameras);
+% sCMOS: button for the per-pixel calibration file (next to the camera type)
+tp = get(handles.cam_type_menu, 'Position');
+lp = get(handles.text15, 'Position'); % the "Type:" label
+set(handles.text15, 'Position', [lp(1), lp(2), 0.25, lp(4)]);
+set(handles.cam_type_menu, 'Position', [0.29, tp(2), 0.3, tp(4)]);
+handles.cam_cal_button = uicontrol(get(handles.cam_type_menu, 'Parent'), 'Style', 'pushbutton', ...
+    'Units', 'normalized', 'Position', [0.6, tp(2), tp(1) + tp(3) - 0.6, tp(4)], ...
+    'String', 'calibration...', 'Tag', 'cam_cal_button', ...
+    'FontUnits', get(handles.cam_name_edit, 'FontUnits'), 'FontSize', get(handles.cam_name_edit, 'FontSize'), ...
+    'Callback', @(h, e) cam_cal_button_Callback(h, e, guidata(h)));
 
 handles = init_filenames(handles);
 
@@ -134,6 +144,7 @@ val = find(strcmp(vals, s.camera_specs.type));
 set(handles.cam_type_menu, 'Value', val);
 set(handles.mag_edit, 'String', num2str(s.camera_specs.magnification));
 set(handles.psize_edit, 'String', num2str(s.camera_specs.pixel_size));
+update_cam_cal_button(handles, s.camera_specs);
 
 cspec_eq = true;
 cspec = specs(handles.channel).camera_specs;
@@ -230,11 +241,30 @@ else
     [handles.specs.movie_fnames] = deal({});
 end
 
-function add_files(handles, files)
+function handles = add_files(handles, files)
 files = setdiff(files, handles.all_fnames, 'stable');
 newdata = [files(:), repmat({true}, numel(files), handles.nchan)];
 newdata = vertcat(get(handles.fnames_table, 'Data'), newdata);
 set(handles.fnames_table, 'Data', newdata);
+handles = scmos_channel_dims(handles, files);
+
+function handles = scmos_channel_dims(handles, files)
+% sCMOS, one channel: channel dimensions = the movie's AOI on the sensor
+% (fits are in sensor pixels; the default 1-512 would miss e.g. 769-1280)
+if handles.nchan ~= 1 || isempty(files) || ~strcmp(handles.specs(1).camera_specs.type, 'scmos')
+    return
+end
+try
+    ts = get_timestamp(lab_path(files{1}));
+catch
+    return
+end
+if isfield(ts, 'camera_type') && strcmp(ts.camera_type, 'scmos')
+    handles.specs(1).channel_dims = ts.cropdims([3 4 1 2]);
+    update_fields_from_specs(handles, handles.channel);
+    fprintf('channel dimensions set to the movie''s sensor area: x %d-%d, y %d-%d\n', ...
+        ts.cropdims(3), ts.cropdims(4), ts.cropdims(1), ts.cropdims(2));
+end
 
 function handles = init_filenames(handles)
 all_fnames = unique([handles.specs.movie_fnames],'stable');
@@ -301,7 +331,7 @@ if ~isempty(newfiles)
         end
     end
 end
-add_files(handles, newfiles);
+handles = add_files(handles, newfiles);
 guidata(hObject, update_fnames_from_table(handles));
 
 function add_re_button_Callback(hObject, ~, handles)
@@ -309,7 +339,7 @@ newre = inputdlg({'Give an expression to glob for'}, 'add files by glob',...
     1, {'mov*.tif'});
 if ~isempty(newre)
     newfiles = glob_fnames(newre{1});
-    add_files(handles,newfiles);
+    handles = add_files(handles,newfiles);
     guidata(hObject, update_fnames_from_table(handles));
 end
 
@@ -408,6 +438,9 @@ if get(handles.lock_cameras_checkbox, 'Value')
 else
     handles.specs(handles.channel).camera_specs.type = val;
 end
+update_cam_cal_button(handles, handles.specs(handles.channel).camera_specs);
+handles = scmos_channel_dims(handles, handles.all_fnames); % (if movies are already listed)
+guidata(hObject, handles);
 
 function bg_type_menu_Callback(hObject, ~, handles)
 vals = get(hObject, 'String');
@@ -532,3 +565,49 @@ if updateflag
     guidata(hObject, handles);
     update_fields_from_specs(handles, handles.channel);
 end
+
+
+function update_cam_cal_button(handles, cs)
+% the sCMOS calibration button: enabled for sCMOS, tooltip shows the file
+f = '';
+if isfield(cs, 'calibration_fname') && ~isempty(cs.calibration_fname)
+    f = cs.calibration_fname;
+end
+if strcmp(cs.type, 'scmos')
+    set(handles.cam_cal_button, 'Enable', 'on');
+    if isempty(f)
+        set(handles.cam_cal_button, 'String', 'calibration...', 'ForegroundColor', [0.8 0 0], ...
+            'Tooltip', 'sCMOS: choose the per-pixel calibration (made by make_scmos_calibration)');
+    else
+        set(handles.cam_cal_button, 'String', 'calibration...', 'ForegroundColor', [0 0 0], ...
+            'Tooltip', ['sCMOS calibration: ' f]);
+    end
+else
+    set(handles.cam_cal_button, 'Enable', 'off', 'ForegroundColor', [0 0 0], ...
+        'Tooltip', 'only for sCMOS cameras');
+end
+
+function cam_cal_button_Callback(hObject, ~, handles)
+cs = handles.specs(handles.channel).camera_specs;
+start = pwd;
+if isfield(cs, 'calibration_fname') && ~isempty(cs.calibration_fname)
+    d = fileparts(lab_path(cs.calibration_fname));
+    if isfolder(d), start = d; end
+end
+[name, folder] = uigetfile(fullfile(start, '*.mat'), 'sCMOS calibration (from make_scmos_calibration)');
+if isequal(name, 0), return, end
+f = fullfile(folder, name);
+v = whos('-file', f);
+if ~all(ismember({'offset', 'gain', 'read_var', 'bad'}, {v.name}))
+    errordlg(sprintf('%s is not an sCMOS calibration (see make_scmos_calibration).', f), ...
+        'sCMOS calibration', 'modal');
+    return
+end
+if get(handles.lock_cameras_checkbox, 'Value')
+    cs.calibration_fname = f;
+    [handles.specs(:).camera_specs] = deal(cs);
+else
+    handles.specs(handles.channel).camera_specs.calibration_fname = f;
+end
+update_cam_cal_button(handles, handles.specs(handles.channel).camera_specs);
+guidata(hObject, handles);

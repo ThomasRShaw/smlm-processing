@@ -15,6 +15,9 @@ if isempty(dir(ts_fname))
 else
     ts = load(ts_fname);
     ts.fname = ts_fname;
+    if isfield(ts, 'AOILeft') % Andor sCMOS acquisition
+        ts = fix_scmos_timestamp(ts, ts_fname);
+    end
 end
 
 % This is where we should take care of different versions if we ever have to
