@@ -94,7 +94,7 @@ mdata = struct('x', cellfun(@(v) v + dx, x, 'UniformOutput', false), ...
                'y', cellfun(@(v) v + dy, y, 'UniformOutput', false), ...
                'z', z, 'score', sc);
 bgi.pts = cellfun(@(a, b) [a(:), b(:)], x, y, 'UniformOutput', false);
-bgi.discvals = cellfun(@(v) v(:), sc, 'UniformOutput', false);
+bgi.discvals = sc; % (rows, like the other fields: STORMprocess copies them to data.discval)
 end
 
 

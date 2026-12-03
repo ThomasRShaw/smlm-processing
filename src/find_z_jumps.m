@@ -109,6 +109,7 @@ jump_frames = zeros(1, numel(groups));
 sizes = zeros(1, numel(groups));
 scans = cell(1, numel(groups));
 for g = 1:numel(groups)
+    fprintf('find_z_jumps: placing candidate jump %d of %d (near frame %.0f)\n', g, numel(groups), edges(groups{g}(1)));
     lo = max(W + 1, round(mf(groups{g}(1))));
     hi = min(nframes - W + 1, round(mf(groups{g}(end) + 1)));
     f = lo:2:hi;

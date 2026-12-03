@@ -36,6 +36,7 @@ function [res, info] = calc_resolution_lsf_3d(data, record, options)
 %    crosspairs package, in chunks to bound memory.
 
 require_code();
+t0 = tic; % progress notes: note(t0, ...)
 if ~isfield(options, 'spacewin') || isempty(options.spacewin) || ~spacewin_isvalid(options.spacewin)
     error('calc_resolution_lsf_3d:noSpacewin', ...
         'No valid region of interest (options.spacewin). Draw one with spacewin_gui.');
@@ -48,7 +49,8 @@ o = fill_3d_defaults(options);
 t = t/frame_time; timewin = timewin/frame_time;
 inds = spacewin_isinside(x, y, o.spacewin) & timewin_isinside(t, timewin);
 x = x(inds); y = y(inds); z = z(inds); t = t(inds);
-fprintf('calc_resolution_lsf_3d: %d localizations in the region of interest\n', numel(x));
+note(t0, '%d localizations in the region of interest (%s, %s), %d movies\n', numel(x), ...
+    o.spacewin.type, region_size(o.spacewin), size(timewin, 1));
 
 % ---- separations, as in spacetime_resolution / spacetime_acor
 Dr = o.lsf_binsize;
@@ -59,24 +61,27 @@ dtau = timevec(2) - timevec(1);
 tau = dtau:dtau:(timevec(end) - timevec(1));
 tauedges = [tau - dtau/2, tau(end) + dtau/2];
 
-[Nxy, Nz] = count_pairs_3d(x, y, z, t, redges, zedges, o.lsf3d_zcut, o.lsf3d_xycut, tauedges);
+note(t0, 'counting pairs (%d time separations, up to %.0f frames)\n', numel(tau), tau(end));
+[Nxy, Nz] = count_pairs_3d(x, y, z, t, redges, zedges, o.lsf3d_zcut, o.lsf3d_xycut, tauedges, t0);
 
 % ---- normalization (published spacetime_acor), times a constant for the cuts
 area = spacewin_area(o.spacewin);
 T = timewin_duration(timewin);
 density = numel(x)/area/T;
+note(t0, 'time edge correction (%s)\n', o.lsf_TEdgeMethod);
 switch lower(o.lsf_TEdgeMethod)
     case 'actual', time_edge_cor = time_edge_correction_density(t, tauedges, timewin);
     otherwise,     time_edge_cor = time_edge_correction_unif(tauedges, timewin);
 end
 time_edge_cor = time_edge_cor(:)';
+note(t0, 'spatial edge correction (%s region, %d distances)\n', o.spacewin.type, numel(r));
 edge_cor = spatial_edge_correction(o.spacewin, r);
 edge_cor = edge_cor(:);
 [fz, pz0] = z_pair_fraction(z, o.lsf3d_zcut);   % fraction of random pairs with |dz| < zcut; density at dz = 0
 basic = T*area*density^2*dtau;
 Norm_xy = basic * (2*pi*r(:)*Dr) .* edge_cor * fz .* time_edge_cor;
 rin = r(r < o.lsf3d_xycut);                          % lateral disk for the z pairs
-disk = sum(2*pi*rin(:)*Dr .* reshape(spatial_edge_correction(o.spacewin, rin), [], 1));
+disk = sum(2*pi*rin(:)*Dr .* edge_cor(r < o.lsf3d_xycut)); % (edge correction at rin: already calculated)
 Norm_z = basic * disk * (2*Dr*pz0) * ones(numel(dzc), 1) .* time_edge_cor;
 g_xy = Nxy./Norm_xy;
 
@@ -87,9 +92,11 @@ bins(end+1) = numel(tau);
 taubinedges = tau(bins);
 taubincenters = taubinedges(2:end) - diff(taubinedges)/2;
 
+note(t0, 'fitting %d time bins\n', numel(bins) - 1);
 xy = lsf_fit(Nxy, Norm_xy, bins, r, 100, o.lsf_SigmaStartpoint);
 zz = lsf_fit(Nz, Norm_z, bins, dzc, o.lsf3d_zfit, 2*o.lsf_SigmaStartpoint);
 res = [xy.S, zz.S];
+note(t0, 'done: xy %.1f, z %.1f %s\n', xy.S, zz.S, o.units);
 
 % times back to seconds
 info.method = 'spacetime_resolution, extended to 3D (calc_resolution_lsf_3d)';
@@ -146,7 +153,7 @@ out = struct('S', S, 'dS', dS, 's', s, 'ds', ds, 'Dg', g_diff, 'nDg', g_diff_nor
 end
 
 
-function [Nxy, Nz] = count_pairs_3d(x, y, z, t, redges, zedges, zcut, xycut, tauedges)
+function [Nxy, Nz] = count_pairs_3d(x, y, z, t, redges, zedges, zcut, xycut, tauedges, t0)
 % pair counts binned by (lateral r, tau) for |dz| < zcut and by (|dz|, tau)
 % for lateral r < xycut. Each pair is counted once (earlier point first).
 % Pairs are found with crosspairs_3D in chunks of points so the pair lists
@@ -158,6 +165,7 @@ Nxy = zeros(numel(redges) - 1, numel(tauedges) - 1);
 Nz = zeros(numel(zedges) - 1, numel(tauedges) - 1);
 noutmax = 1e7; chunk = 5000; first = 1;
 w = warning('off', 'smlm:pairLimitReached'); restore = onCleanup(@() warning(w));
+npairs = 0; nextnote = 0.1;
 while first <= n
     last = min(n, first + chunk - 1); c = first:last;
     [dx, dy, dz, dt] = crosspairs_3D(x(c), y(c), z(c), t(c), x, y, z, t, rmax3, tauedges(1), tauedges(end), noutmax);
@@ -170,7 +178,28 @@ while first <= n
     k = rxy < xycut & adz < zedges(end);
     Nz = Nz + histcounts2(adz(k), dt(k), zedges, tauedges);
     first = last + 1;
+    npairs = npairs + numel(dx);
     if numel(dx) < noutmax/8, chunk = chunk*2; end
+    if (first - 1)/n >= nextnote && first <= n
+        note(t0, '  pairs: %3.0f%% of localizations, %.3g pairs so far\n', 100*(first - 1)/n, npairs);
+        nextnote = floor(10*(first - 1)/n)/10 + 0.1;
+    end
+end
+note(t0, '  pairs: done, %.3g pairs\n', npairs);
+end
+
+
+function note(t0, fmt, varargin)
+% progress note with the elapsed time
+fprintf(['calc_resolution_lsf_3d [%4.0f s] ' fmt], toc(t0), varargin{:});
+end
+
+function s = region_size(W)
+switch W.type
+    case 'image', s = sprintf('%d x %d pixels', size(W.im, 1), size(W.im, 2));
+    case 'polygon', s = sprintf('%d corners', numel(W.x));
+    case 'polyshape', s = sprintf('%d corners', size(W.p.Vertices, 1));
+    otherwise, s = W.type;
 end
 end
 

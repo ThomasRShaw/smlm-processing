@@ -73,7 +73,8 @@ for i = 1:numel(folders)
                 [record.cullspecs{c}, changed] = cullspecs_for_fit_method(record.cullspecs{c}, ...
                     record.SPspecs(c).fit_method);
                 if changed
-                    fprintf('channel %d (multiemitter): xroi/yroi culling switched off\n', c);
+                    fprintf('channel %d (%s): culling settings adapted (see cullspecs_for_fit_method)\n', ...
+                        c, record.SPspecs(c).fit_method);
                 end
             end
         end

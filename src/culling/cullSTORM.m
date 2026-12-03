@@ -19,6 +19,12 @@ for k = 1:nfield % loop over fields to cull by
     if strcmp(t, 'none')
         continue;
     end
+    % a field the fits don't have (e.g. 'I' for 'cnn' fits) is not used:
+    % before, every localization was removed
+    if ~isfield(rawdata, f)
+        warning('cullSTORM:noField', 'culling: the data have no field ''%s''; not used.', f);
+        continue;
+    end
 
     % culling by quantile over all movies, calculate the quantiles
     if strcmp(t, 'quantile')
@@ -78,10 +84,13 @@ fields = fieldnames(data);
 for i = 1:nmov
     for j = 1:nframe
         inds = cullindsall(i,j).inds; % inds for this frame
+        if isempty(inds) % no field culled: keep all
+            inds = true(1, numel(data(i,j).(fields{1})));
+        end
         for k = 1:numel(fields)
             f = fields{k};
             old = data(i,j).(f);
-            data(i,j).(f) = old(inds);
+            data(i,j).(f) = reshape(old(inds), 1, []); % (rows, as for all fits)
         end
     end
 end
@@ -131,5 +140,7 @@ function flat = flattendata(movdata)
 data = [movdata(:)];
 fs = fieldnames(data);
 for i =  1:numel(fs)
-    flat.(fs{i}) = [data(:).(fs{i})];
+    % (rows or columns: 'cnn' fits from Dec 2026 have discval as columns)
+    v = cellfun(@(c) reshape(c, 1, []), {data(:).(fs{i})}, 'UniformOutput', false);
+    flat.(fs{i}) = [v{:}];
 end
