@@ -784,6 +784,8 @@ for i = 1:numel(data)
     pts(i).y = [d.y];
     pts(i).t = repelem(1:numel(d), n);
 end
+fprintf(['Resolution: draw the region of interest in the "Spatial Window gui" window ' ...
+    '(it may open behind other windows): "add polygon", then "Close and return spacewin"\n']);
 newwin = spacewin_gui(pts);
 if isempty(newwin) || ~spacewin_isvalid(newwin) || spacewin_area(newwin) <= 0 % nothing drawn
     ok = false;
