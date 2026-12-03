@@ -21,10 +21,14 @@ for ichan = find(~ismfa & ~iscnn)
     fq{ichan} = FitQueue(all_specs(ichan)); %% need to update FitQueue
 end
 
-% Check kernel execution timeout and issue warning
-g = gpuDevice;
-if g.KernelExecutionTimeout
-    warning('KernelExecutionTimeout is on: This can cause errors if maxfits parameter is too high');
+% Check kernel execution timeout and issue warning. Only if MATLAB fits on the
+% GPU: 'cnn' channels are fitted by Python, and on GPUs in exclusive-process
+% mode (Great Lakes) Python cannot use a GPU that MATLAB has claimed.
+if any(~iscnn)
+    g = gpuDevice;
+    if g.KernelExecutionTimeout
+        warning('KernelExecutionTimeout is on: This can cause errors if maxfits parameter is too high');
+    end
 end
 
 % collate movies from each channel. 'stable' option means keep order
