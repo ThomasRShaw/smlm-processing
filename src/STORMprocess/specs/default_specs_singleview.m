@@ -43,6 +43,8 @@ specs.camera_specs = cameraspec_default();
 
 % settings for fit_method = 'multiemitter' (see mfa_specs_default)
 specs = mfa_specs_default(specs);
+% settings for fit_method = 'cnn' (see cnn_specs_default)
+specs = cnn_specs_default(specs);
 
 % fit on parallel pool workers (gaussianPSF/spline only); usually slower
 specs.use_parallel = false;

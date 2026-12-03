@@ -52,6 +52,7 @@ if numel(varargin) > 0
     handles.specs = varargin{1};
 end
 handles.specs = mfa_specs_default(handles.specs); % multi-emitter settings for older specs
+handles.specs = cnn_specs_default(handles.specs); % deep-learning (AutoDS3D) settings
 if ~isfield(handles.specs, 'use_parallel')        % older specs: fit without a parallel pool
     [handles.specs.use_parallel] = deal(false);
 end
@@ -78,6 +79,10 @@ handles.cam_cal_button = uicontrol(get(handles.cam_type_menu, 'Parent'), 'Style'
     'Callback', @(h, e) cam_cal_button_Callback(h, e, guidata(h)));
 
 handles = init_filenames(handles);
+handles = add_cnn_panel(handles);
+if isequal(handles.specs(1).channel_dims, [1 512 1 512]) % default: use the sCMOS movie's area
+    handles = scmos_channel_dims(handles, handles.all_fnames);
+end
 
 update_fields_from_specs(handles, handles.channel);
 
@@ -111,10 +116,13 @@ set(handles.cdim2_edit, 'String', num2str(s.channel_dims(2)));
 set(handles.cdim3_edit, 'String', num2str(s.channel_dims(3)));
 set(handles.cdim4_edit, 'String', num2str(s.channel_dims(4)));
 
-fit_types = {'gaussianPSF', 'spline', 'multiemitter'};
+fit_types = {'gaussianPSF', 'spline', 'multiemitter', 'cnn'};
 set(handles.fit_type_menu, 'String', fit_types);
 set(handles.fit_type_menu, 'Value', find(strcmp(fit_types, s.fit_method)));
 
+if isfield(handles, 'cnn_panel')
+    update_cnn_fields(handles, s);
+end
 mfa_fields = {'mfa_nmax', 'mfa_pvalue', 'mfa_minI', 'mfa_minsep', 'mfa_thresh'};
 for k = 1:numel(mfa_fields)
     set(handles.([mfa_fields{k} '_edit']), 'String', num2str(s.(mfa_fields{k})));
@@ -177,32 +185,37 @@ show_used_settings(handles, s.fit_method);
 function show_used_settings(handles, fit_method)
 % Which settings each fit method reads (checked in STORMprocess, segment,
 % segment_mfa, FitQueue, fitpsf_gpumle, fitpsf_gpuspline, fitpsf_gpumfa):
-%   G = gaussianPSF, S = spline, M = multiemitter
-%   control(s)                                        G S M
+%   G = gaussianPSF, S = spline, M = multiemitter, C = cnn (own panel)
+%   control(s)                                        G S M C
 used = {
-    {'thresh_edit', 'text5'},                         [1 1 0]  % M: mfa_thresh
-    {'bg_type_menu', 'text18'},                       [1 1 0]
-    {'bg_method_menu', 'text19'},                     [1 1 0]
-    {'thresh_diag_button'},                           [1 1 0]  % diagnoses the G/S detection
-    {'PSFwidth_edit', 'text11'},                      [1 0 1]  % G: start value if fitting sigma; M: fixed width
-    {'fitsigma_checkbox'},                            [1 0 0]
-    {'r_centroid_edit', 'text12'},                    [1 1 1]  % M: region is 2*r_centroid+1 px
-    {'r_neighbor_edit', 'text13'},                    [1 1 0]  % M keeps neighbours
-    {'r_mingroup_edit', 'text23'},                    [0 1 0]
-    {'r_maxgroup_edit', 'text24'},                    [0 1 0]
-    {'spline_calibration_button'},                    [0 1 0]
-    {'mle_iters_edit', 'text20'},                     [1 1 0]  % M: own setting mfa_iters
-    {'nmax_edit', 'text21', 'text22'},                [1 1 0]  % M: fits all regions at once
-    {'use_parallel_checkbox'},                        [1 1 0]
-    {'mfa_nmax_edit', 'mfa_nmax_text'},               [0 0 1]
-    {'mfa_pvalue_edit', 'mfa_pvalue_text'},           [0 0 1]
-    {'mfa_minI_edit', 'mfa_minI_text'},               [0 0 1]
-    {'mfa_minsep_edit', 'mfa_minsep_text'},           [0 0 1]
-    {'mfa_thresh_edit', 'mfa_thresh_text'},           [0 0 1]
-    {'mfa_measure_width_button'},                     [0 0 1]
+    {'thresh_edit', 'text5'},                         [1 1 0 0]  % M: mfa_thresh
+    {'bg_type_menu', 'text18'},                       [1 1 0 0]
+    {'bg_method_menu', 'text19'},                     [1 1 0 0]
+    {'thresh_diag_button'},                           [1 1 0 0]  % diagnoses the G/S detection
+    {'PSFwidth_edit', 'text11'},                      [1 0 1 0]  % G: start value if fitting sigma; M: fixed width
+    {'fitsigma_checkbox'},                            [1 0 0 0]
+    {'r_centroid_edit', 'text12'},                    [1 1 1 0]  % M: region is 2*r_centroid+1 px
+    {'r_neighbor_edit', 'text13'},                    [1 1 0 0]  % M keeps neighbours
+    {'r_mingroup_edit', 'text23'},                    [0 1 0 0]
+    {'r_maxgroup_edit', 'text24'},                    [0 1 0 0]
+    {'spline_calibration_button'},                    [0 1 0 0]
+    {'mle_iters_edit', 'text20'},                     [1 1 0 0]  % M: own setting mfa_iters
+    {'nmax_edit', 'text21', 'text22'},                [1 1 0 0]  % M: fits all regions at once
+    {'use_parallel_checkbox'},                        [1 1 0 0]
+    {'mfa_nmax_edit', 'mfa_nmax_text'},               [0 0 1 0]
+    {'mfa_pvalue_edit', 'mfa_pvalue_text'},           [0 0 1 0]
+    {'mfa_minI_edit', 'mfa_minI_text'},               [0 0 1 0]
+    {'mfa_minsep_edit', 'mfa_minsep_text'},           [0 0 1 0]
+    {'mfa_thresh_edit', 'mfa_thresh_text'},           [0 0 1 0]
+    {'mfa_measure_width_button'},                     [0 0 1 0]
 };
-col = find(strcmp(fit_method, {'gaussianPSF', 'spline', 'multiemitter'}), 1);
+col = find(strcmp(fit_method, {'gaussianPSF', 'spline', 'multiemitter', 'cnn'}), 1);
 if isempty(col), return, end
+if isfield(handles, 'cnn_panel') % 'cnn' settings in their own panel
+    oo = {'off', 'on'};
+    set(handles.cnn_panel, 'Visible', oo{1 + (col == 4)});
+    set(handles.mfa_panel, 'Visible', oo{1 + (col ~= 4)});
+end
 for k = 1:size(used, 1)
     on = used{k, 2}(col);
     for t = used{k, 1}
@@ -611,3 +624,106 @@ else
 end
 update_cam_cal_button(handles, handles.specs(handles.channel).camera_specs);
 guidata(hObject, handles);
+
+
+% --- 'cnn' (trained network, AutoDS3D) settings panel, shown in place of the
+% multi-emitter panel for fit method 'cnn'. See cnn_specs_default,
+% cnn_fit_movie and cnn_setup.
+function handles = add_cnn_panel(handles)
+mp = handles.mfa_panel;
+fs = {'FontUnits', get(handles.mfa_nmax_text, 'FontUnits'), 'FontSize', get(handles.mfa_nmax_text, 'FontSize')};
+p = uipanel(get(mp, 'Parent'), 'Units', get(mp, 'Units'), 'Position', get(mp, 'Position'), ...
+    'Title', 'Deep learning (AutoDS3D) settings', 'Visible', 'off', 'Tag', 'cnn_panel', fs{:});
+handles.cnn_panel = p;
+cb = @(fn) @(h, e) fn(h, e, guidata(h));
+txt = @(str, y) uicontrol(p, 'Style', 'text', 'Units', 'normalized', 'Position', [0.036 y 0.65 0.07], ...
+    'String', str, 'HorizontalAlignment', 'left', fs{:});
+txt('model', 0.88);
+handles.cnn_model_text = uicontrol(p, 'Style', 'text', 'Units', 'normalized', 'Position', [0.036 0.78 0.938 0.08], ...
+    'String', '(none)', 'HorizontalAlignment', 'left', 'ForegroundColor', [0.8 0 0], fs{:});
+uicontrol(p, 'Style', 'pushbutton', 'Units', 'normalized', 'Position', [0.45 0.885 0.524 0.075], ...
+    'String', 'Choose folder...', 'Callback', cb(@cnn_model_button_Callback), fs{:}, ...
+    'Tooltip', 'folder with net.pt and param.pickle (from AutoDS3D training)');
+txt('threshold', 0.67);
+handles.cnn_threshold_edit = uicontrol(p, 'Style', 'edit', 'Units', 'normalized', ...
+    'Position', [0.702 0.68 0.272 0.067], 'Callback', cb(@cnn_threshold_edit_Callback), fs{:});
+txt('images', 0.55);
+handles.cnn_preprocess_menu = uicontrol(p, 'Style', 'popupmenu', 'Units', 'normalized', ...
+    'Position', [0.5 0.56 0.474 0.067], 'String', {'calibrated', 'raw'}, ...
+    'Callback', cb(@cnn_preprocess_menu_Callback), fs{:}, ...
+    'Tooltip', ['calibrated: camera calibration (sCMOS: per pixel, bad pixels repaired), ' ...
+    'scaled to counts for the model; raw: uncalibrated counts']);
+txt('bg block (frames)', 0.43);
+handles.cnn_bg_frames_edit = uicontrol(p, 'Style', 'edit', 'Units', 'normalized', ...
+    'Position', [0.702 0.44 0.272 0.067], 'Callback', cb(@cnn_bg_frames_edit_Callback), fs{:}, ...
+    'Tooltip', 'background = per-pixel minimum over blocks of this many frames (as in training)');
+uicontrol(p, 'Style', 'pushbutton', 'Units', 'normalized', 'Position', [0.036 0.3 0.938 0.09], ...
+    'String', 'Python setup (this computer)...', 'Callback', cb(@cnn_setup_button_Callback), fs{:});
+handles.cnn_setup_text = uicontrol(p, 'Style', 'text', 'Units', 'normalized', ...
+    'Position', [0.036 0.02 0.938 0.26], 'HorizontalAlignment', 'left', fs{:});
+
+function update_cnn_fields(handles, s)
+if isempty(s.cnn_model_dir)
+    set(handles.cnn_model_text, 'String', '(none)', 'ForegroundColor', [0.8 0 0], 'Tooltip', '');
+else
+    [~, name] = fileparts(s.cnn_model_dir);
+    set(handles.cnn_model_text, 'String', name, 'ForegroundColor', [0 0 0], 'Tooltip', s.cnn_model_dir);
+end
+set(handles.cnn_threshold_edit, 'String', num2str(s.cnn_threshold));
+set(handles.cnn_preprocess_menu, 'Value', max([1, find(strcmp({'calibrated', 'raw'}, s.cnn_preprocess), 1)]));
+set(handles.cnn_bg_frames_edit, 'String', num2str(s.cnn_bg_frames));
+c = cnn_setup();
+if isempty(c.python) || isempty(c.autods3d_dir)
+    set(handles.cnn_setup_text, 'String', 'Python and AutoDS3D are not set up on this computer.', ...
+        'ForegroundColor', [0.8 0 0]);
+else
+    set(handles.cnn_setup_text, 'String', sprintf('Python: %s\nAutoDS3D: %s', c.python, c.autods3d_dir), ...
+        'ForegroundColor', [0 0 0]);
+end
+
+function cnn_model_button_Callback(hObject, ~, handles)
+start = pwd;
+cur = handles.specs(handles.channel).cnn_model_dir;
+if ~isempty(cur) && isfolder(lab_path(cur)), start = lab_path(cur); end
+d = uigetdir(start, 'AutoDS3D model folder (with net.pt and param.pickle)');
+if isequal(d, 0), return, end
+if ~isfile(fullfile(d, 'net.pt')) || ~isfile(fullfile(d, 'param.pickle'))
+    errordlg('That folder has no net.pt and param.pickle.', 'AutoDS3D model', 'modal');
+    return
+end
+handles.specs(handles.channel).cnn_model_dir = d;
+update_cnn_fields(handles, handles.specs(handles.channel));
+guidata(hObject, handles);
+
+function cnn_threshold_edit_Callback(hObject, ~, handles)
+v = str2double(get(hObject, 'String'));
+if v >= 0, handles.specs(handles.channel).cnn_threshold = v; end
+update_cnn_fields(handles, handles.specs(handles.channel));
+guidata(hObject, handles);
+
+function cnn_preprocess_menu_Callback(hObject, ~, handles)
+opts = get(hObject, 'String');
+handles.specs(handles.channel).cnn_preprocess = opts{get(hObject, 'Value')};
+guidata(hObject, handles);
+
+function cnn_bg_frames_edit_Callback(hObject, ~, handles)
+v = round(str2double(get(hObject, 'String')));
+if v >= 2, handles.specs(handles.channel).cnn_bg_frames = v; end
+update_cnn_fields(handles, handles.specs(handles.channel));
+guidata(hObject, handles);
+
+function cnn_setup_button_Callback(~, ~, handles)
+c = cnn_setup();
+if ispc, filt = {'python*.exe', 'Python executable'}; else, filt = {'python*', 'Python executable'}; end
+start = pwd;
+if ~isempty(c.python), start = fileparts(c.python); end
+[f, d] = uigetfile(filt, 'Python of an environment with torch (e.g. envs/autods3d)', [start filesep]);
+if isequal(f, 0), return, end
+a = uigetdir(pwd, 'AutoDS3D folder (contains DS3Dplus)');
+if isequal(a, 0), return, end
+if ~isfolder(fullfile(a, 'DS3Dplus'))
+    errordlg('That folder has no DS3Dplus folder.', 'AutoDS3D', 'modal');
+    return
+end
+cnn_setup('python', fullfile(d, f), 'autods3d_dir', a);
+update_cnn_fields(handles, handles.specs(handles.channel));

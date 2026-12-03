@@ -15,6 +15,9 @@ end
 
 if nargin < 2
     fit_type = 'gaussianPSF';
+    if hasdata && ~isempty(data) && isfield(data{1}, 'z')
+        fit_type = 'spline'; % 3D data: correct z drift too
+    end
 end
 
 switch units
@@ -47,8 +50,10 @@ options.units = units;
 switch fit_type
     case 'gaussianPSF'
         options.correctz = 0;
-    case 'spline'
+    case {'spline', 'cnn'}
         options.correctz = 1;
+    otherwise
+        options.correctz = 0;
 end
 
 % new driftspecs for the mean shift algorithm

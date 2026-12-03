@@ -1,0 +1,45 @@
+function s = cnn_setup(varargin)
+% CNN_SETUP the Python program and AutoDS3D code used for 'cnn' fitting on this computer
+%    S = CNN_SETUP() returns the settings saved for this computer (MATLAB
+%    preferences), with fields python and autods3d_dir (and device).
+%
+%    CNN_SETUP('python', P, 'autods3d_dir', A) saves them:
+%      python        the Python executable of an environment with torch,
+%                    numpy, scipy and scikit-learn (e.g. .../envs/autods3d/python.exe
+%                    on Windows, .../envs/autods3d/bin/python on macOS/Linux)
+%      autods3d_dir  the AutoDS3D folder that contains DS3Dplus
+%      device        'auto' (default: NVIDIA GPU, Apple GPU, else CPU),
+%                    'cuda', 'mps' or 'cpu'
+%
+%    Paths on the lab drive are found on other computers too (see lab_path).
+%
+%    Example (Windows):
+%      cnn_setup('python', 'C:\Users\me\miniforge3\envs\autods3d\python.exe', ...
+%                'autods3d_dir', 'L:\...\AutoDS3D-yuhan')
+
+group = 'smlm_processing';
+names = {'python', 'autods3d_dir', 'device'};
+if nargin > 0
+    p = inputParser;
+    for k = 1:numel(names)
+        p.addParameter(names{k}, []);
+    end
+    p.parse(varargin{:});
+    for k = 1:numel(names)
+        v = p.Results.(names{k});
+        if ~isempty(v)
+            setpref(group, ['cnn_' names{k}], char(v));
+        end
+    end
+end
+s = struct();
+for k = 1:numel(names)
+    s.(names{k}) = getpref(group, ['cnn_' names{k}], '');
+end
+if isempty(s.device)
+    s.device = 'auto';
+end
+if nargout == 0 && nargin == 0
+    disp(s)
+    clear s
+end

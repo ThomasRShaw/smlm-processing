@@ -78,6 +78,13 @@ switch lower(o.direction)
     otherwise % 'either'
         sgn = 0;
 end
+if ~isfinite(sgn)
+    sgn = 0; % too few time bins to tell the drift direction (and no jumps can be found)
+end
+if nb < 2*K
+    fprintf(['find_z_jumps: only %d time bins of %d frames: too short to look for z jumps ' ...
+        '(needs %d bins)\n'], nb, o.bin_frames, 2*K);
+end
 if sgn == 0
     isjump = abs(step) >= o.min_jump;
 else

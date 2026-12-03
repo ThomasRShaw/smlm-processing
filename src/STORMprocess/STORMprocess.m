@@ -1,6 +1,7 @@
 function [data,bginfo,metadata] = STORMprocess(all_specs)
 all_specs = check_specs(all_specs);
 all_specs = mfa_specs_default(all_specs); % multi-emitter settings for older specs
+all_specs = cnn_specs_default(all_specs); % deep-learning (AutoDS3D) settings for older specs
 % movie names saved as full paths on another computer: see lab_path
 for ichan = 1:numel(all_specs)
     all_specs(ichan).movie_fnames = cellfun(@lab_path, all_specs(ichan).movie_fnames, 'UniformOutput', false);
@@ -11,11 +12,12 @@ nchan = numel(all_specs);
 
 % a fit queue for each channel (multi-emitter channels are fitted directly on the GPU)
 ismfa = strcmp({all_specs.fit_method}, 'multiemitter');
+iscnn = strcmp({all_specs.fit_method}, 'cnn'); % fitted by a trained network (cnn_fit_movie)
 width_checked = false(1, numel(all_specs)); % fixed PSF width checked on the first movie
 fq = cell(1,nchan);
 data = cell(1,nchan);
 bginfo = cell(1,nchan);
-for ichan = find(~ismfa)
+for ichan = find(~ismfa & ~iscnn)
     fq{ichan} = FitQueue(all_specs(ichan)); %% need to update FitQueue
 end
 
@@ -72,6 +74,13 @@ for imov = 1:nmov
     % timestamp.cropdims = timestamp.cropdims([3 4 1 2]);
 
     % calibrate movie
+    rawcnn = channels(iscnn(channels) & strcmp({all_specs(channels).cnn_preprocess}, 'raw'));
+    if ~isempty(rawcnn)
+        Iraw = Istack; % 'cnn' with cnn_preprocess 'raw': uncalibrated counts
+    end
+    if any(iscnn(channels))
+        camera.add_read_var = false; % (the network gets images, not Poisson-fit data)
+    end
     Istack = calibrate(Istack, camera, timestamp);
 
     % crop movie frames to the part for each channel
@@ -111,15 +120,28 @@ for imov = 1:nmov
             t = max(chandims(3), cropdims(1)) - dy;
             b = min(chandims(4), cropdims(2)) - dy;
         end
-        Iall{ichan} = Istack(t:b,l:r,:);
+        if ismember(ichan, rawcnn)
+            Iall{ichan} = Iraw(t:b,l:r,:);
+        else
+            Iall{ichan} = Istack(t:b,l:r,:);
+        end
     end
-    clear Istack; % Istack doesn't need to be in memory anymore
+    clear Istack Iraw; % Istack doesn't need to be in memory anymore
 
     for ichan = channels % loop over channels that use this movie
         %fprintf('\tSegmentation for channel %d\n', ichan);
 
         % Specs for this channel:
         specs = all_specs(ichan);
+
+        if iscnn(ichan)
+            % trained network (AutoDS3D, in Python): x, y, z and score per frame
+            [mdata, bgi] = cnn_fit_movie(Iall{ichan}, specs, camera, dx, dy);
+            Iall{ichan} = [];
+            bginfo{ichan}(imov) = bgi;
+            data{ichan}(imov, 1:numel(mdata)) = mdata;
+            continue
+        end
 
         if ismfa(ichan)
             % multi-emitter fitting: find regions (keeping neighbours), fit on the GPU,
@@ -170,7 +192,7 @@ for imov = 1:nmov
 end
 
 % wait for remaining fits
-for ichan = find(~ismfa)
+for ichan = find(~ismfa & ~iscnn)
     fq{ichan}.waitall();
     data{ichan} = fq{ichan}.extract();
 end
