@@ -687,6 +687,8 @@ guidata(hObject,handles);
 function calc_resolution_button_Callback(hObject, ~, handles)
 handles.resolution_text.String = 'Calculating...';
 drawnow
+t0 = tic;
+fprintf('Resolution: loading the final localizations\n');
 final = getdataset(handles, 'final');
 data = final.data;
 if ~isfield(handles.record, 'res_specs') || isempty(handles.record.res_specs)
@@ -699,6 +701,7 @@ end
 % the published method (2D, and its 3D extension) needs a region of interest:
 % draw it the first time, then offer to reuse it
 if any(ismember({handles.record.SPspecs.fit_method}, {'gaussianPSF', 'multiemitter', 'spline', 'cnn'}))
+    fprintf('Resolution [%4.0f s]: region of interest\n', toc(t0));
     [handles.record.res_specs.spacewin, ok] = get_resolution_spacewin(...
         handles.record.res_specs.spacewin, data);
     if ~ok
@@ -712,6 +715,7 @@ options = handles.record.res_specs;
 
 st = 'Done: ';
 for i=1:length(data)
+    fprintf('Resolution [%4.0f s]: channel %d (%s)\n', toc(t0), i, record.SPspecs(i).fit_method);
     switch record.SPspecs(i).fit_method
         case {'gaussianPSF', 'multiemitter'} % 2D
             try
@@ -741,6 +745,7 @@ record.resolution = res;
 record.resolution_info = info;
 record.res_specs = handles.record.res_specs;
 handles.resolution_text.String = st;
+fprintf('Resolution [%4.0f s]: %s\n', toc(t0), st);
 drawnow
 
 handles.record = record;
