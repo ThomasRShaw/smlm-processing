@@ -35,13 +35,14 @@ works; a GPU makes it ~10x faster (NVIDIA: CUDA; Apple silicon: MPS).
 
         pip install numpy==1.26.4 scipy scikit-learn tifffile
 
-3. Get the AutoDS3D code (the folder that contains `DS3Dplus`), e.g. a copy of
-   https://github.com/dafeixiao/AutoDS3D on the lab drive.
+3. The AutoDS3D code and the lab's trained models are in
+   `L:\global mfiles\AutoDS3D` (see its README); the code there is used by
+   default, and new "DoubleHelix" records use the model
+   `models\B06_20261118`.
 
-4. In MATLAB, tell the lab code where they are (saved for this computer):
+4. In MATLAB, tell the lab code where the Python is (saved for this computer):
 
-        cnn_setup('python', '<path to the environment''s python>', ...
-                  'autods3d_dir', '<AutoDS3D folder>')
+        cnn_setup('python', '<path to the environment''s python>')
 
    or use "Python setup (this computer)..." in the fitting settings window.
    The python is `...\envs\autods3d\python.exe` on Windows and

@@ -64,4 +64,6 @@ switch fit_type
         % on any lab computer via lab_path
         record.SPspecs.camera_specs.calibration_fname = ...
             'L:\Users\Thomas\matlab\microscopy-guis-3060C\zyla42P_scmos_calibration_20261201.mat';
+        % lab model (see L:\global mfiles\AutoDS3D\models)
+        [record.SPspecs.cnn_model_dir] = deal('L:\global mfiles\AutoDS3D\models\B06_20261118');
 end

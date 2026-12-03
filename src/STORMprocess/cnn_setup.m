@@ -7,15 +7,15 @@ function s = cnn_setup(varargin)
 %      python        the Python executable of an environment with torch,
 %                    numpy, scipy and scikit-learn (e.g. .../envs/autods3d/python.exe
 %                    on Windows, .../envs/autods3d/bin/python on macOS/Linux)
-%      autods3d_dir  the AutoDS3D folder that contains DS3Dplus
+%      autods3d_dir  the AutoDS3D folder that contains DS3Dplus (default: the
+%                    lab copy, L:\global mfiles\AutoDS3D)
 %      device        'auto' (default: NVIDIA GPU, Apple GPU, else CPU),
 %                    'cuda', 'mps' or 'cpu'
 %
 %    Paths on the lab drive are found on other computers too (see lab_path).
 %
 %    Example (Windows):
-%      cnn_setup('python', 'C:\Users\me\miniforge3\envs\autods3d\python.exe', ...
-%                'autods3d_dir', 'L:\...\AutoDS3D-yuhan')
+%      cnn_setup('python', 'C:\Users\me\miniforge3\envs\autods3d\python.exe')
 
 group = 'smlm_processing';
 names = {'python', 'autods3d_dir', 'device'};
@@ -38,6 +38,9 @@ for k = 1:numel(names)
 end
 if isempty(s.device)
     s.device = 'auto';
+end
+if isempty(s.autods3d_dir)
+    s.autods3d_dir = 'L:\global mfiles\AutoDS3D'; % lab copy (lab_path finds it on other computers)
 end
 if nargout == 0 && nargin == 0
     disp(s)

@@ -62,10 +62,21 @@ fid = fopen([tmp, '.json'], 'w');
 fwrite(fid, jsonencode(req), 'char');
 fclose(fid);
 script = fullfile(fileparts(mfilename('fullpath')), 'cnn_fit.py');
-cmd = sprintf('"%s" -B "%s" "%s"', python, script, [tmp, '.json']); % (works with spaces, also on Windows)
-status = system(cmd, '-echo');
-if status ~= 0 || ~isfile([tmp, '.csv'])
-    error('cnn_fit_movie:python', '''cnn'' fitting: the Python step failed (see the messages above).');
+% (quoting works with spaces, also on Windows; -W hides AutoDS3D's harmless
+% "invalid escape sequence" warnings)
+cmd = sprintf('"%s" -B -W ignore::SyntaxWarning "%s" "%s"', python, script, [tmp, '.json']);
+for attempt = 1:2 % the Python step occasionally dies while starting (GPU/memory); try again once
+    status = system(cmd, '-echo');
+    if status == 0 && isfile([tmp, '.csv'])
+        break
+    end
+    if attempt == 1
+        fprintf(2, '\n''cnn'' fitting: the Python step stopped (exit code %d); trying again\n', status);
+        pause(5);
+    else
+        error('cnn_fit_movie:python', ['''cnn'' fitting: the Python step failed twice ' ...
+            '(exit code %d; see the messages above).'], status);
+    end
 end
 L = readmatrix([tmp, '.csv']);
 if isempty(L)
