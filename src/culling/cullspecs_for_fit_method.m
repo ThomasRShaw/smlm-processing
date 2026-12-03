@@ -7,10 +7,24 @@ function [cullspec, changed] = cullspecs_for_fit_method(cullspec, fit_method)
 %    far from the centre and would be removed (16% of the localizations from
 %    multi-emitter regions in a test dataset). The rows are kept, so they can
 %    be switched back on in the culling window. Other settings are unchanged.
-%    CHANGED is true if anything was switched off. For other fit methods
-%    CULLSPEC is returned unchanged.
+%    CHANGED is true if anything was switched off.
+%
+%    For FIT_METHOD 'cnn' (trained network), whose fits have only x, y, z
+%    and score: if CULLSPEC culls on any other field (e.g. the 2D defaults
+%    of a record switched to 'cnn'), it is replaced by cull_defaults('cnn').
+%
+%    For other fit methods CULLSPEC is returned unchanged.
 
 changed = false;
+if strcmp(fit_method, 'cnn')
+    cnnfields = {'x', 'y', 'z', 'score', 'discval'};
+    used = ~strcmp({cullspec.culltype}, 'none');
+    if isempty(cullspec) || any(~ismember({cullspec(used).field}, cnnfields))
+        cullspec = cull_defaults('cnn');
+        changed = true;
+    end
+    return
+end
 if ~strcmp(fit_method, 'multiemitter') || isempty(cullspec)
     return
 end

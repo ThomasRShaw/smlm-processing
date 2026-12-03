@@ -420,7 +420,10 @@ note = '';
 for i = 1:min(numel(specs), numel(handles.record.cullspecs))
     [handles.record.cullspecs{i}, changed] = cullspecs_for_fit_method(...
         handles.record.cullspecs{i}, specs(i).fit_method);
-    if changed
+    if changed && strcmp(specs(i).fit_method, 'cnn')
+        fprintf('Channel %d was fitted with ''cnn'': culling settings set to the ''cnn'' defaults (z, score).\n', i);
+        note = 'cnn culling defaults';
+    elseif changed
         fprintf(['Channel %d was fitted with ''multiemitter'': culling on xroi/yroi switched off ' ...
             '(culltype ''none''; can be switched back on in the culling window).\n'], i);
         note = 'xroi/yroi culling off';
@@ -468,6 +471,7 @@ guidata(hObject, handles);
 set(handles.dilated_stat, 'String', {'done', char(handles.dilated.date)});
 
 function cullspec1_button_Callback(hObject, ~, handles)
+handles = cnn_cullspecs(handles);
 dilated = getdataset(handles, 'dilated');
 cs1 = handles.record.cullspecs{1};
 cs1 = cullspec_gui(cs1, dilated.data{1});
@@ -475,13 +479,30 @@ handles.record.cullspecs{1} = cs1;
 guidata(hObject, handles);
 
 function cullspec2_button_Callback(hObject, ~, handles)
+handles = cnn_cullspecs(handles);
 dilated = getdataset(handles, 'dilated');
 handles.record.cullspecs{2} = cullspec_gui(handles.record.cullspecs{2}, ...
     dilated.data{2});
 guidata(hObject, handles);
 
+function handles = cnn_cullspecs(handles)
+% 'cnn' channels: culling settings for another fit method (fields the fits
+% don't have) are replaced by the 'cnn' defaults (see cullspecs_for_fit_method)
+if ~isfield(handles.record, 'cullspecs'), return, end
+for i = 1:min(numel(handles.record.SPspecs), numel(handles.record.cullspecs))
+    if strcmp(handles.record.SPspecs(i).fit_method, 'cnn')
+        [handles.record.cullspecs{i}, changed] = cullspecs_for_fit_method(...
+            handles.record.cullspecs{i}, 'cnn');
+        if changed
+            fprintf(['Channel %d (''cnn''): the culling settings were for another fit method; ' ...
+                'set to the ''cnn'' defaults (z, score).\n'], i);
+        end
+    end
+end
+
 function cull_button_Callback(hObject, ~, handles)
 % Prerequisites
+handles = cnn_cullspecs(handles);
 if ~isfield(handles.record, 'cullspecs')
     nocs = 1;
 else
