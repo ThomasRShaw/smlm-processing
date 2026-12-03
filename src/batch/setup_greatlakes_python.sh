@@ -31,13 +31,23 @@ if [ ! -x "$ENV/bin/python" ]; then
     "$PREFIX/bin/conda" create -y -p "$ENV" python=3.12
 fi
 
+# Use only this environment: not the user's own packages (~/.local) or
+# PYTHONPATH, which otherwise make pip skip packages it thinks are installed
+# (e.g. PyTorch's CUDA libraries) and remove the user's copies.
+export PYTHONNOUSERSITE=1
+unset PYTHONPATH PYTHONHOME
+PY=("$ENV/bin/python" -s -E)
+if [ -n "$(ls -A "$HOME/.local/lib/python3.12/site-packages" 2>/dev/null)" ]; then
+    echo "(note: your own Python 3.12 packages in ~/.local are ignored)"
+fi
+
 echo "== installing packages (as tested on Windows, Dec 2026)"
-"$ENV/bin/python" -m pip install --upgrade pip
-"$ENV/bin/python" -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
-"$ENV/bin/python" -m pip install numpy==1.26.4 scipy==1.14.1 scikit-learn==1.5.2 tifffile==2024.2.12
+"${PY[@]}" -m pip install --upgrade pip
+"${PY[@]}" -m pip install torch==2.5.1 --index-url https://download.pytorch.org/whl/cu121
+"${PY[@]}" -m pip install numpy==1.26.4 scipy==1.14.1 scikit-learn==1.5.2 tifffile==2024.2.12
 
 echo "== checking"
-"$ENV/bin/python" -c "import torch, numpy, scipy, sklearn, tifffile; print('torch', torch.__version__, '| CUDA build', torch.version.cuda)"
+"${PY[@]}" -c "import torch, numpy, scipy, sklearn, tifffile; print('torch', torch.__version__, '| CUDA build', torch.version.cuda, '|', torch.__file__)"
 chmod -R a+rX "$PREFIX" 2>/dev/null || true
 
 cat <<EOF
@@ -45,5 +55,5 @@ cat <<EOF
 Done. Python for 'cnn' fitting: $ENV/bin/python
 Check the GPU from a compute node (a few minutes in the queue):
     srun --account=sveatch0 --partition=spgpu --gpus=1 --time=00:05:00 \\
-        "$ENV/bin/python" -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
+        "$ENV/bin/python" -s -E -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"
 EOF

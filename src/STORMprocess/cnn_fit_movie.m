@@ -62,9 +62,10 @@ fid = fopen([tmp, '.json'], 'w');
 fwrite(fid, jsonencode(req), 'char');
 fclose(fid);
 script = fullfile(fileparts(mfilename('fullpath')), 'cnn_fit.py');
-% (quoting works with spaces, also on Windows; -W hides AutoDS3D's harmless
-% "invalid escape sequence" warnings)
-cmd = sprintf('"%s" -B -W ignore::SyntaxWarning "%s" "%s"', python, script, [tmp, '.json']);
+% (quoting works with spaces, also on Windows; -s -E: only the environment's
+% own packages, not the user's ~/.local or PYTHONPATH; -W hides AutoDS3D's
+% harmless "invalid escape sequence" warnings)
+cmd = sprintf('"%s" -s -E -B -W ignore::SyntaxWarning "%s" "%s"', python, script, [tmp, '.json']);
 for attempt = 1:2 % the Python step occasionally dies while starting (GPU/memory); try again once
     status = system(cmd, '-echo');
     if status == 0 && isfile([tmp, '.csv'])
