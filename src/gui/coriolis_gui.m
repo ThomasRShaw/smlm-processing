@@ -373,7 +373,7 @@ switch answer
         handles.fit_method = 'gaussianPSF';
     case 'DoubleHelix'
         handles.nchannels = 1; 
-        handles.fit_method = 'spline';
+        handles.fit_method = 'cnn'; % trained network (AutoDS3D); see cnn_fit_movie
 end
 
 record_fname = ask_for_record_fname('New record...');
@@ -677,7 +677,7 @@ end
 
 % the published method (2D, and its 3D extension) needs a region of interest:
 % draw it the first time, then offer to reuse it
-if any(ismember({handles.record.SPspecs.fit_method}, {'gaussianPSF', 'multiemitter', 'spline'}))
+if any(ismember({handles.record.SPspecs.fit_method}, {'gaussianPSF', 'multiemitter', 'spline', 'cnn'}))
     [handles.record.res_specs.spacewin, ok] = get_resolution_spacewin(...
         handles.record.res_specs.spacewin, data);
     if ~ok
@@ -702,7 +702,7 @@ for i=1:length(data)
                 rethrow(ME);
             end
             st = [st 'chan' num2str(i) '=' num2str(res{i}, 2) final.units '. '];
-        case 'spline' % 3D: published method extended to z
+        case {'spline', 'cnn'} % 3D: published method extended to z
             try
                 [res{i}, info{i}] = calc_resolution_lsf_3d(data{i}, record, options);
             catch ME

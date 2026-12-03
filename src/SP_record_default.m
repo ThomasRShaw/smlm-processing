@@ -53,4 +53,15 @@ switch fit_type
         end
     case 'spline'
         record.SPspecs = default_specs_spline([], SP_args{:});
+    case 'cnn' % trained network (AutoDS3D), e.g. double helix on the sCMOS camera
+        record.SPspecs = default_specs_singleview(SP_args{:});
+        [record.SPspecs.fit_method] = deal('cnn');
+        record.SPspecs.camera_specs.type = 'scmos';
+        record.SPspecs.camera_specs.name = 'ZYLA-4.2P-USB3';
+        record.SPspecs.camera_specs.pixel_size = 6.5;
+        record.SPspecs.camera_specs.magnification = 60;
+        % lab calibration of this camera (make_scmos_calibration, Dec 2026); found
+        % on any lab computer via lab_path
+        record.SPspecs.camera_specs.calibration_fname = ...
+            'L:\Users\Thomas\matlab\microscopy-guis-3060C\zyla42P_scmos_calibration_20261201.mat';
 end

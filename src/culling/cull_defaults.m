@@ -23,6 +23,12 @@ switch fit_type
             'errorx', 'quantile', .00, .95 ;
             'errory', 'quantile', .00, .95 ;
             'LL', 'permoviequantile', .05, 1 };
+    case 'cnn'
+        % trained network: no fit errors or likelihoods; the decoder threshold
+        % (cnn_threshold) already selects by score
+        cullspeccell = {...
+            'z', 'absolute', -1000, 1000;
+            'score', 'absolute', 0, Inf };
     case 'spline'
         cullspeccell = {... % cell array of cullspecs: field, culltype, min, max
             'xroi', 'absolute', -2, 2 ;
