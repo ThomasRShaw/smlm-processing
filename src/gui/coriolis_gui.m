@@ -46,6 +46,7 @@ end
 
 function coriolis_gui_OpeningFcn(hObject, ~, handles, varargin)
 handles.output = hObject;
+handles = add_field_correction_button(handles);
 guidata(hObject, handles);
 
 handles.datasets = {'fits', 'transformed', 'dilated', 'culled', 'final', 'grouped'};
@@ -222,11 +223,7 @@ for i = 1:numel(fnames)
 
     handles.(snames{i}) = s;
     
-    if isempty(record.dv_transform_fname)
-        handles.tform_fname_text.String = 'No transform selected';
-    else
-        handles.tform_fname_text.String = record.dv_transform_fname;
-    end
+    update_geo_text(handles, record);
         
 end
 
@@ -442,7 +439,7 @@ fname = [fpath, fname];
 
 handles.record.dv_transform_fname = fname;
 
-handles.tform_fname_text.String = fname;
+update_geo_text(handles, handles.record);
 
 guidata(hObject, handles);
 
@@ -466,6 +463,13 @@ set(handles.dilated_stat, 'String', 'Converting to nm ...');
 drawnow;
 
 handles.dilated = dilate_block(handles.transformed, handles.record, 'nm');
+
+% field correction (position errors across the camera), if a map is chosen
+if isfield(handles.record, 'field_correction_fname') && ~isempty(handles.record.field_correction_fname)
+    set(handles.dilated_stat, 'String', 'Field correction ...');
+    drawnow;
+    handles.dilated = apply_field_correction(handles.dilated, handles.record);
+end
 
 guidata(hObject, handles);
 set(handles.dilated_stat, 'String', {'done', char(handles.dilated.date)});
@@ -846,3 +850,56 @@ end
 handles.record.grouping_specs = grouping_specs_gui(specs, ...
     record_resolution(handles.record), numel(handles.record.SPspecs));
 guidata(hObject, handles);
+
+
+% --- field correction (map of position errors across the camera, see
+% apply_field_correction): button in the geometry panel; applied in the
+% geometry step after the conversion to nm
+function handles = add_field_correction_button(handles)
+p = get(handles.choose_transform_button, 'Parent');
+handles.field_correction_button = uicontrol(p, 'Style', 'pushbutton', 'Units', 'normalized', ...
+    'Position', [0.057 0.535 0.434 0.149], 'String', 'Field correction...', ...
+    'FontUnits', get(handles.choose_transform_button, 'FontUnits'), ...
+    'FontSize', get(handles.choose_transform_button, 'FontSize'), ...
+    'Tag', 'field_correction_button', ...
+    'Tooltip', 'map of position errors across the camera (bead scan), applied after the conversion to nm', ...
+    'Callback', @(h, e) field_correction_button_Callback(h, e, guidata(h)));
+
+function field_correction_button_Callback(hObject, ~, handles)
+cur = '';
+if isfield(handles.record, 'field_correction_fname'), cur = handles.record.field_correction_fname; end
+start = pwd;
+if ~isempty(cur) && isfolder(fileparts(lab_path(cur, pwd))), start = fileparts(lab_path(cur, pwd)); end
+[f, d] = uigetfile(fullfile(start, '*.mat'), 'Field correction map (dx_nm, dy_nm, dz_nm)');
+if isequal(f, 0)
+    if ~isempty(cur) && strcmp(questdlg(sprintf('Keep the field correction %s?', cur), ...
+            'Field correction', 'Keep', 'Remove', 'Keep'), 'Remove')
+        handles.record.field_correction_fname = '';
+    end
+else
+    v = whos('-file', fullfile(d, f));
+    if ~all(ismember({'dx_nm', 'dy_nm', 'nm_per_px', 'camera_aoi_left_top_one_based'}, {v.name}))
+        errordlg(sprintf('%s is not a field correction map (see apply_field_correction).', f), ...
+            'Field correction', 'modal');
+        return
+    end
+    handles.record.field_correction_fname = fullfile(d, f);
+end
+update_geo_text(handles, handles.record);
+guidata(hObject, handles);
+
+function update_geo_text(handles, record)
+% geometry panel: the transform and field correction files
+if isempty(record.dv_transform_fname)
+    s = {'No transform selected'};
+else
+    s = {record.dv_transform_fname};
+end
+if isfield(record, 'field_correction_fname') && ~isempty(record.field_correction_fname)
+    [~, n, e] = fileparts(record.field_correction_fname);
+    s{end+1} = ['Field correction: ' n e];
+    set(handles.field_correction_button, 'Tooltip', record.field_correction_fname);
+else
+    s{end+1} = 'No field correction';
+end
+handles.tform_fname_text.String = s;
