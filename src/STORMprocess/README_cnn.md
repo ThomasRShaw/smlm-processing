@@ -51,3 +51,8 @@ works; a GPU makes it ~10x faster (NVIDIA: CUDA; Apple silicon: MPS).
 Tested Dec 2026: Windows 11, Python 3.12, torch 2.5.1 (CUDA 12.1, NVIDIA T1000):
 ~16 s per 100 frames of 512 x 512 px. The B06 model (Yuhan, Nov 2026)
 reproduces his fits exactly with `raw` images.
+
+Note: when all channels use `'cnn'`, MATLAB does not use the GPU (the
+network runs in Python). GPUs in exclusive-process mode, as on Great Lakes,
+allow only one program, so a run that mixes `'cnn'` with GPU-fitted MATLAB
+channels (`gaussianPSF`, `spline`, `multiemitter`) fails there.
