@@ -76,8 +76,13 @@ else
 end
 [nTimeBin, firstframe_cell, lastframe_cell, firstframe, lastframe, firstTimeBin, lastTimeBin, nTimeBin_cut] = find_zframes(nTimeBin, binwidth, nframes, segments);
 t0 = tic; % (progress notes)
-fprintf('compute_drift_meanshift_3D: %d time bins of %d frames (%d frames, %d segment(s)), each compared with the next %s\n', ...
-    nTimeBin, binwidth, nframes, numel(segments), num2str(min(local_tbin_width, nTimeBin - 1)));
+% which pass this is: find_z_jumps runs this with its own time bins first
+pass = 'drift correction, with the drift settings';
+if isfield(specs, 'progress_label') && ~isempty(specs.progress_label)
+    pass = specs.progress_label;
+end
+fprintf('compute_drift_meanshift_3D (%s): %d time bins of %d frames (%d frames, %d segment(s)), each compared with the next %s\n', ...
+    pass, nTimeBin, binwidth, nframes, numel(segments), num2str(min(local_tbin_width, nTimeBin - 1)));
 
 xshift = zeros(nTimeBin, nTimeBin);
 yshift = zeros(nTimeBin, nTimeBin);
@@ -207,7 +212,7 @@ for i = 1:nTimeBin - 1
     ntruepairs_z(i, :) = ntruepairs_z_temp; nfalsepairs_z(i, :) = nfalsepairs_z_temp;
     loc_error(i, :) = loc_error_temp; loc_error_z(i, :) = loc_error_z_temp;
     iter_toconverge(i, :) = iter_toconverge_temp;   
-    fprintf('Finished with time bin %i of %i (%.0f s)\n', i, nTimeBin - 1, toc(t0))
+    fprintf('Finished with time bin %i of %i (%s, %.0f s)\n', i, nTimeBin - 1, pass, toc(t0))
 end
 
 % check if median predicted error is > loc_prec/2. If so, we've chosen too
@@ -402,7 +407,7 @@ end
 
 
 shifteddata = apply_shifts(shifteddata, drift_info);
-fprintf('compute_drift_meanshift_3D: done (%.0f s)\n', toc(t0));
+fprintf('compute_drift_meanshift_3D (%s): done (%.0f s)\n', pass, toc(t0));
 end
 
 function ts = get_ts(d)

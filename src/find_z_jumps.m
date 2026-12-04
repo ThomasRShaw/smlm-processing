@@ -48,6 +48,7 @@ s.correctz = 1;
 s.calc_error = 1;
 s.local_tbins_flag = 1;
 s.local_tbin_width = 10;
+s.progress_label = 'z jump search, with its own time bins'; % (not the drift settings)
 [~, di] = compute_drift_meanshift_3D(data, s, record, []);
 D = di.drift(:, 3);
 mf = di.midtiming_frames(:);
