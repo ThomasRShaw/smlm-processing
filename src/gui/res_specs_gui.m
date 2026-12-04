@@ -53,12 +53,22 @@ if numel(varargin) < 1
 end
 
 handles.specs = varargin{1};
+% optional: whether all channels are 3D (calc_resolution_lsf_3d, which gives
+% fit errors only: bootstrap errors are calculated for 2D channels)
+all3d = numel(varargin) >= 2 && logical(varargin{2});
 
 specs_version = 0.3;
 % Fill in missing values from default
 handles.specs = validate_res_specs(handles.specs, specs_version);
 
 update_fields_from_specs(handles);
+if all3d
+    set(handles.lsf_Bootstrap_checkbox, 'Enable', 'off', 'Tooltip', ...
+        'Bootstrap errors are calculated for 2D data only; 3D results give the fit errors');
+else
+    set(handles.lsf_Bootstrap_checkbox, 'Tooltip', ...
+        'Bootstrap errors for 2D channels (3D channels give the fit errors)');
+end
 handles.output = handles.specs;
 
 % Update handles structure

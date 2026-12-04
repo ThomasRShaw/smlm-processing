@@ -685,7 +685,9 @@ tform_uielements_enable_disable(handles);
 guidata(hObject, handles);
 
 function resgroup_specs_button_Callback(hObject, eventdata, handles)
-handles.record.res_specs = res_specs_gui(handles.record.res_specs);
+% (3D channels give fit errors only: the bootstrap option is greyed out if all are 3D)
+all3d = all(ismember({handles.record.SPspecs.fit_method}, {'spline', 'cnn'}));
+handles.record.res_specs = res_specs_gui(handles.record.res_specs, all3d);
 guidata(hObject,handles);
 
 function calc_resolution_button_Callback(hObject, ~, handles)
