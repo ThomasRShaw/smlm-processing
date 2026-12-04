@@ -1,5 +1,16 @@
-function data = groupSTORM(rawdata, window)
+function data = groupSTORM(rawdata, window, zwindow)
 %% merge duplicates that are within a window
+% DATA = GROUPSTORM(RAWDATA, WINDOW) merges localizations in consecutive
+% frames that are closer than WINDOW in x and y (to the mean position of the
+% group so far). All fields are averaged over the group; NframesOn is the
+% number of frames merged.
+%
+% DATA = GROUPSTORM(RAWDATA, WINDOW, ZWINDOW) for 3D data (a z field) also
+% requires the z difference to be less than ZWINDOW. ZWINDOW = Inf (or [],
+% or data without z) groups by x and y only, as before.
+if nargin < 3 || isempty(zwindow)
+    zwindow = Inf;
+end
 
 nframes = numel(rawdata);
 sz = size(rawdata);
@@ -16,6 +27,7 @@ data(nframes).x = [];
 data(nframes).y = [];
 
 fields = fieldnames(rawdata(1));
+usez = isfinite(zwindow) && any(strcmp(fields, 'z'));
 fields = fields(~strcmp(fields, 'stdJ1'));
 
 for f = 1:numel(fields),
@@ -29,6 +41,9 @@ for i=1:nframes,
     currentx = rawdata(i).x(:)';
     currenty = rawdata(i).y(:)';
     currentstruct = rawdata(i);
+    if usez
+        currentz = rawdata(i).z(:)'; % (not summed: compared with the group means)
+    end
 
     NframesOn = ones(size(currentx));
     count1 = 1;
@@ -37,6 +52,9 @@ for i=1:nframes,
         % see if there is a new signal within _window_ of point k from last frame
         ind = find((lastx(k)/lastNframesOn(k) - currentx).^2 + ...
                     (lasty(k)/lastNframesOn(k) - currenty ).^2 < window^2 );
+        if usez && ~isempty(ind)
+            ind = ind(abs(laststruct.z(k)/lastNframesOn(k) - currentz(ind)) < zwindow);
+        end
 
         if isempty(ind),
             % if not, record the data from the last frame;
